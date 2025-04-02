@@ -1,0 +1,993 @@
+{% extends "layout.html" %}
+
+{% block content %}
+
+<style>
+    .chart-container {
+        position: relative;
+        width: 100%;
+        height: 300px; /* Ajustar altura a 300px */
+    }
+    canvas#graficoGastos {
+        width: 100% !important;
+        height: 300px !important; /* Cambiar a auto para mantener proporciones */
+    }
+    canvas#graficoCategoria {
+        width: 100% !important;
+        height: 300px !important; /* Fija la altura para evitar crecimiento infinito */
+    }
+    .card-body {
+        padding: 10px; /* Reducir padding */
+    }
+    .card-title {
+        font-size: 14px; /* Tamaño de texto más pequeño */
+    }
+    .card-text {
+        font-size: 12px; /* Ajustar tamaño del texto */
+    }
+</style>
+
+<div class="container mt-4">
+    <h1 class="mb-3"><span class="badge bg-secondary">📊 Análisis de Gastos</span></h1>
+    <p class="text-left">Visualiza tendencias y estadísticas detalladas de tus gastos.</p>
+
+    <!-- Sección de filtros -->
+    <div class="card p-3 mb-3">
+        <div class="row">
+            <div class="col-md-4">
+                <label for="fechaMin">Fecha Mínima:</label>
+                <input type="date" id="fechaMin" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label for="fechaMax">Fecha Máxima:</label>
+                <input type="date" id="fechaMax" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label for="filtroTarjeta">Tarjeta:</label>
+                <select id="filtroTarjeta" class="form-control">
+                    <option value="">Todas</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+   <!-- Sección de gráficos -->
+<div class="row">
+    <div class="col-md-6">
+        <h5>📈 Evolución del Gasto Mensual</h5>
+        <div class="chart-container">
+            <canvas id="graficoGastos"></canvas>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">📅 Promedio de Gasto Mensual</h6>
+                        <p class="card-text" id="promedioGasto">Cargando...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">📈 Mediana de Gasto Mensual</h6>
+                        <p class="card-text" id="medianaGasto">Cargando...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <p id="mensajeGasto" class="text-muted"></p>
+        </div>
+    </div> 
+        
+        <!-- 📈 Estimación de Gasto del Próximo Mes -->
+        <div class="mt-4">
+            <h6>
+            <button class="btn btn-light text-start w-100" id="toggleEstimacion" style="color: black; text-align: left;">
+                    📈 Estimación de Gasto del Próximo Mes ⬇
+                </button>
+            </h6>
+            <div id="contenedorEstimacion" style="display: none;">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">🔮 Gasto Estimado</h6>
+                        <p class="card-text" id="gastoEstimado">Cargando...</p>
+                    </div>
+                </div>
+                <!-- Explicación del Método -->
+                <div class="mt-3">
+                    <p class="text-muted">
+                        🧠 Esta estimación se basa en análisis de regresión lineal sobre los datos históricos de gastos.
+                        <br>
+                        📖 Referencia: “Introduction to Time Series and Forecasting” (Brockwell & Davis)
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 🔥 Meses con Gastos Extraordinarios -->
+        <div class="mt-4">
+            <h6>
+                <button class="btn btn-light text-start w-100" id="toggleGastosExtraordinarios" style="color: black; text-align: left;">
+                    🔥 Meses con Gastos Extraordinarios ⬇
+                </button>
+            </h6>
+                <div id="contenedorGastosExtraordinarios" style="display: none;">
+    <p class="text-muted">Descubre los meses donde tus gastos fueron inusuales.</p>
+
+    <!-- 🎯 Ajuste de Sensibilidad -->
+    <div class="mt-4">
+        <h7>🎯 Ajuste de Sensibilidad</h7>
+        <label for="umbralDeteccion">Nivel de detección de gastos extraordinarios:</label>
+        <select id="umbralDeteccion" class="form-control">
+            <option value="1.0">Bajo (1.0σ) - Detecta más gastos extraordinarios</option>
+            <option value="1.5" selected>Medio (1.5σ) - Balanceado</option>
+            <option value="2.0">Alto (2.0σ) - Solo detecta los más inusuales</option>
+        </select>
+    </div>
+
+    <div id="listaGastosExtraordinarios" class="mt-4"></div>
+
+    <!-- Contenedor donde se mostrarán las transacciones del mes seleccionado -->
+    <div id="detalleTransaccionesExtraordinarias" class="mt-4"></div>
+
+    <!-- Explicación y referencia -->
+    <div class="mt-4">
+        <p class="text-muted">
+            🧠 Los gastos extraordinarios se calculan con base en análisis estadístico. Método basado en la Regla de Tukey y la desviación estándar en series temporales.
+            <br>
+            📖 Referencia: “Statistics for Business and Economics” (McClave, Benson, Sincich)
+        </p>
+    </div>
+</div>
+        </div>
+      
+
+    <!-- 📊 Comparación de Gastos entre Meses -->
+    <div class="mt-4">
+        <h6>
+            <button class="btn btn-light text-start w-100" id="toggleComparacion" style="color: black; text-align: left;">
+                📊 Comparación de Gastos entre Meses ⬇
+            </button>
+        </h6>
+        <div id="contenedorComparacion" style="display: none;">
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <label for="mes1">📅 Seleccione el Mes 1:</label>
+                    <input type="month" id="mes1" class="form-control">
+                </div>
+                <div class="col-md-6">
+                    <label for="mes2">📅 Seleccione el Mes 2:</label>
+                    <input type="month" id="mes2" class="form-control">
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="graficoComparacion"></canvas>
+            </div>
+        <!--Mostrar la Diferencia de Gastos en Tarjetas-->
+        <div class="row mt-3">
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">📉 Diferencia de Gastos</h6>
+                        <p class="card-text" id="diferenciaGasto">Selecciona dos meses para comparar.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">📊 Variación Porcentual</h6>
+                        <p class="card-text" id="variacionPorcentual">Selecciona dos meses para comparar.</p>
+                    </div>
+                </div>
+            </div>
+        </div> 
+        </div>   
+    </div>    
+
+    <div class="row mt-3">
+        <div class="col-md-12">
+            <h5>📊 Comparación de Gasto por Categoría</h5>
+            <select id="filtroCategoria" class="form-control">
+                <option value="">Todas</option>
+            </select>
+            <div class="chart-container">
+                <canvas id="graficoCategoria"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resumen de Categoría Seleccionada -->
+    <div id="resumenCategoriaSeleccionada" class="mt-4" style="display: none;">
+        <div class="card shadow-sm border-0 rounded p-3" style="background-color: #f8f9fa;">
+            <div class="card-body text-start">
+                <h6 id="nombreCategoriaResumen" class="card-title fw-bold text-primary" style="font-size: 16px;"></h6>
+                <p id="totalGastadoResumen" class="card-text fw-bold text-dark" style="font-size: 14px;"></p>
+                <p id="cantidadTransaccionesResumen" class="card-text text-muted" style="font-size: 15px;"></p>
+                <button class="btn btn-primary btn-sm w-100 mt-2" id="toggleTransacciones">📜 Ver transacciones</button>
+            </div>
+            <div id="detalleTransaccionesCategoria" class="card-body" style="display: none;">
+                <div id="contenedorTarjetasTransacciones" class="row"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+</div>
+
+
+<!-- Incluir Chart.js para el gráfico -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const fechaMinGuardada = localStorage.getItem("analisis_fecha_min");
+    const fechaMaxGuardada = localStorage.getItem("analisis_fecha_max");
+    const tarjetaGuardada = localStorage.getItem("analisis_tarjeta");
+
+    if (fechaMinGuardada) document.getElementById("fechaMin").value = fechaMinGuardada;
+    if (fechaMaxGuardada) document.getElementById("fechaMax").value = fechaMaxGuardada;
+    if (tarjetaGuardada) document.getElementById("filtroTarjeta").value = tarjetaGuardada;
+
+    cargarTarjetasDisponibles("", "", () => {
+        cargarGastosExtraordinarios();
+        cargarPromedioYMedianaGasto();
+        cargarGastoEstimado();
+        cargarCategoriasDisponibles(() => { 
+            document.getElementById("filtroCategoria").value = "Todas";
+            cargarGastoPorCategoria(); 
+        });
+        cargarEvolucionGasto();
+    });
+
+    document.getElementById("fechaMin").addEventListener("change", function() {
+        localStorage.setItem("analisis_fecha_min", this.value);
+        cargarEvolucionGasto();
+        cargarGastoPorCategoria();
+        cargarPromedioYMedianaGasto();
+        cargarGastosExtraordinarios();
+        cargarTarjetasDisponibles(document.getElementById("fechaMin").value, document.getElementById("fechaMax").value);
+    });
+    document.getElementById("fechaMax").addEventListener("change", function() {
+        localStorage.setItem("analisis_fecha_max", this.value);
+        cargarEvolucionGasto();
+        cargarGastoPorCategoria();
+        cargarPromedioYMedianaGasto();
+        cargarGastosExtraordinarios();
+        cargarTarjetasDisponibles(document.getElementById("fechaMin").value, document.getElementById("fechaMax").value);
+    });
+    //document.getElementById("filtroTarjeta").addEventListener("change", cargarEvolucionGasto);
+    document.getElementById("filtroTarjeta").addEventListener("change", function() {
+        localStorage.setItem("analisis_tarjeta", this.value);
+        //console.log("💳 Tarjeta seleccionada:", this.value);
+        cargarEvolucionGasto();
+        cargarGastoPorCategoria();
+        cargarPromedioYMedianaGasto();
+        cargarGastosExtraordinarios();
+    });
+    document.getElementById("filtroCategoria").addEventListener("change", cargarGastoPorCategoria);
+
+    document.getElementById("mes1").addEventListener("change", actualizarComparacion);
+    document.getElementById("mes2").addEventListener("change", actualizarComparacion);
+
+    document.getElementById("umbralDeteccion").addEventListener("change", function () {
+    cargarGastosExtraordinarios();
+    });
+    
+});
+
+function formatearMes(mes) {
+    const meses = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+    const partes = mes.split("-");
+    if (partes.length === 2) {
+        const año = partes[0];
+        const indiceMes = parseInt(partes[1], 10) - 1;  // Restamos 1 porque los arrays empiezan en 0
+        return `${meses[indiceMes]} ${año}`;
+    }
+    return mes; // Si el formato no es válido, se devuelve tal cual.
+}
+
+function actualizarComparacion() {
+    let mes1 = document.getElementById("mes1").value;
+    let mes2 = document.getElementById("mes2").value;
+
+    if (mes1 && mes2) {
+        fetch(`/comparar_gastos?mes1=${mes1}&mes2=${mes2}`)
+            .then(response => response.json())
+            .then(data => {
+                const ctx = document.getElementById("graficoComparacion").getContext("2d");
+
+                if (window.comparacionChart) {
+                    window.comparacionChart.destroy();
+                }
+
+                // Función para convertir "2025-01" en "Enero 2025"
+                function formatearMes(mes) {
+                    let opciones = { year: "numeric", month: "long" };
+                    let fecha = new Date(mes + "-02"); 
+                    let partesFecha = fecha.toLocaleDateString("es-ES", opciones).split(" ");
+                    return partesFecha[0] + " " + partesFecha[2]; // "Enero 2025"
+                    //return fecha.toLocaleDateString("es-ES", opciones);
+                }
+
+                let etiquetas = [formatearMes(data.mes1.mes), formatearMes(data.mes2.mes)];
+
+                // Crear gráfico de comparación
+                window.comparacionChart = new Chart(ctx, {
+                    type: "bar",
+                    data: {
+                        labels: etiquetas,
+                        datasets: [{
+                            data: [data.mes1.total, data.mes2.total],
+                            backgroundColor: ["rgba(255, 99, 132, 0.4)", "rgba(54, 162, 235, 0.5)"],
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { beginAtZero: true }
+                        },
+                        plugins: {
+                            legend: { display: false } // 🔹 Eliminar la leyenda "Gasto Total"
+                        }
+                    }
+                });
+
+                // Formatear la diferencia con separadores de miles
+                let diferencia = data.diferencia.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                let variacion = data.mes1.total !== 0 ? ((data.diferencia / data.mes1.total) * 100).toFixed(2) : "N/A";
+
+                let diferenciaElemento = document.getElementById("diferenciaGasto");
+                let variacionElemento = document.getElementById("variacionPorcentual");
+
+                let mensajeDiferencia = data.diferencia >= 0 
+                    ? `(Tienes más gasto en comparación con el mes anterior)` 
+                    : `(Tienes menos gasto en comparación con el mes anterior)`;
+
+                let mensajeVariacion = data.diferencia >= 0 
+                    ? `(Aumento en comparación con el mes anterior)` 
+                    : `(Reducción en comparación con el mes anterior)`;
+
+                diferenciaElemento.style.color = data.diferencia >= 0 ? "red" : "green"; 
+                variacionElemento.style.color = data.diferencia >= 0 ? "red" : "green"; 
+
+                diferenciaElemento.innerText = `RD$ ${diferencia} ${mensajeDiferencia}`;
+                variacionElemento.innerText = `${variacion}% ${mensajeVariacion}`;
+            })
+            .catch(error => console.error("❌ Error al cargar la comparación de meses:", error));
+    }
+}
+
+function cargarGastosExtraordinarios() {
+    //console.log("📊 Cargando gastos extraordinarios...");
+    
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjeta = document.getElementById("filtroTarjeta").value;
+    let umbral = document.getElementById("umbralDeteccion").value; // Obtener el umbral seleccionado
+
+    let url = `/gastos_extraordinarios?fecha_min=${encodeURIComponent(fechaMin)}&fecha_max=${encodeURIComponent(fechaMax)}&tarjeta=${encodeURIComponent(tarjeta)}&umbral=${umbral}`;
+    
+    //console.log("🔗 URL generada:", url);
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //.log("🔥 Gastos extraordinarios recibidos:", data);
+        let contenedor = document.getElementById("listaGastosExtraordinarios");
+        contenedor.innerHTML = "";
+
+            if (data.length === 0) {
+                contenedor.innerHTML = `<p class="text-center">No se detectaron gastos extraordinarios en el rango seleccionado</p>`;
+                return;
+            }
+
+            data.forEach(gasto => {
+                let mesFormateado = formatearMes(gasto.mes);
+                let diferenciaFormateada = gasto.diferencia.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                let totalGasto = gasto.total.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                let porcentaje = ((gasto.diferencia / (gasto.total - gasto.diferencia)) * 100).toFixed(1);
+
+            let tarjeta = `
+                    <div class="card shadow-sm mb-3">
+                        <div class="card-body">
+                            <h6>📆 ${mesFormateado}</h6>
+                            <p>💰 Gasto Total: RD$ ${totalGasto}</p>
+                            <p>📊 Gastaste RD$ ${diferenciaFormateada} más de lo habitual (+${porcentaje}%)</p>
+                            <button class="btn btn-sm btn-primary ver-detalles" data-mes="${gasto.mes}">&#128269; Ver Detalles</button>
+                            <div class="detalles-transacciones mt-2" id="transacciones-${gasto.mes}" style="display: none;"></div>
+                        </div>
+                    </div>
+                `;
+                contenedor.innerHTML += tarjeta;
+            });
+
+            // Agregar evento de clic a los botones "Ver Detalles"
+            document.querySelectorAll(".ver-detalles").forEach(boton => {
+                boton.addEventListener("click", function () {
+                    let mes = this.getAttribute("data-mes");
+                    let contenedorTransacciones = document.getElementById(`transacciones-${mes}`);
+                    if (contenedorTransacciones.style.display === "none") {
+                        if (contenedorTransacciones.innerHTML.trim() === "") {
+                            cargarTransaccionesExtraordinarias(mes, contenedorTransacciones);
+                        }
+                        contenedorTransacciones.style.display = "block";
+                    } else {
+                        contenedorTransacciones.style.display = "none";
+                    }
+                });
+            });
+        })
+        .catch(error => console.error("❌ Error al cargar gastos extraordinarios:", error));
+} 
+
+function cargarTransaccionesExtraordinarias(mes, contenedor) {
+    //console.log(`🔍 Cargando transacciones extraordinarias para ${mes}...`);
+    
+    let url = `/transacciones_por_mes?mes=${mes}`;
+    fetch(url)
+        .then(response => response.json())
+        .then(transacciones => {
+            //console.log("📊 Transacciones recibidas:", transacciones);
+            contenedor.innerHTML = `<h6>📜 Transacciones de ${formatearMes(mes)}</h6>`;
+
+            if (transacciones.length === 0) {
+                contenedor.innerHTML += `<p class="text-center">No se encontraron transacciones para este mes.</p>`;
+                return;
+            }
+
+            let listaHTML = `<ul class="list-group mt-2">`;
+            transacciones.forEach(t => {
+                listaHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>${t.fecha} - ${t.comercio}</span>
+                        💰 RD$ ${t.monto.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </li>`;
+            });
+            listaHTML += `</ul>`;
+
+            contenedor.innerHTML += listaHTML;
+        })
+        .catch(error => console.error("❌ Error al cargar transacciones extraordinarias:", error));
+}
+
+function analizarGastosPromedioMediana(promedio, mediana) {
+    let mensaje = "";
+    if (Math.abs(promedio - mediana) < 0.05 * promedio) {
+        mensaje = "🧠 El gasto promedio y la mediana son cercanos, lo que indica que tus gastos mensuales son relativamente constantes.";
+    } else if (mediana < promedio) {
+        mensaje = "🧠 Tu mediana de gasto es menor que el promedio, lo que indica que algunos meses con gastos extraordinarios están afectando el promedio.";
+    } else {
+        mensaje = "🧠 Tu mediana de gasto es mayor que el promedio, lo que indica que sueles gastar por encima del valor promedio.";
+    }
+    document.getElementById("mensajeGasto").innerText = mensaje;
+}
+
+function cargarPromedioYMedianaGasto() {
+    //console.log("📊 Cargando promedio y mediana del gasto...");
+    
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjetaElement = document.getElementById("filtroTarjeta");
+    let tarjeta = tarjetaElement.options[tarjetaElement.selectedIndex].value || "";
+
+    let url = `/promedio_mediana_gastos?fecha_min=${encodeURIComponent(fechaMin)}&fecha_max=${encodeURIComponent(fechaMax)}&tarjeta=${encodeURIComponent(tarjeta)}`;
+
+    //console.log("🔗 URL generada:", url);
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //console.log("📊 Datos recibidos para promedio y mediana:", data);
+
+            let promedioElemento = document.getElementById("promedioGasto");
+            let medianaElemento = document.getElementById("medianaGasto");
+
+            if (data.total_meses < 2) {
+                promedioElemento.innerText = "⚠ Se necesitan al menos 2 meses para calcular el promedio.";
+                medianaElemento.innerText = "⚠ Se necesitan al menos 2 meses para calcular la mediana.";
+                document.getElementById("mensajeGasto").innerText = "";
+                return;
+            }
+
+            if (data.promedio !== undefined && data.mediana !== undefined) {
+                let promedioFormateado = `RD$ ${data.promedio.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                let medianaFormateada = `RD$ ${data.mediana.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+                promedioElemento.innerText = promedioFormateado;
+                medianaElemento.innerText = medianaFormateada;
+                // Llamar a la función para analizar la relación entre promedio y mediana
+                analizarGastosPromedioMediana(data.promedio, data.mediana);
+            } else {
+                promedioElemento.innerText = "⚠ No hay suficientes datos para calcular el promedio.";
+                medianaElemento.innerText = "⚠ No hay suficientes datos para calcular la mediana.";
+                document.getElementById("mensajeGasto").innerText = "";
+            }
+        })
+    
+        .catch(error => {
+            console.error("❌ Error al cargar promedio y mediana del gasto:", error);
+            document.getElementById("promedioGasto").innerText = "❌ Error al cargar los datos.";
+            document.getElementById("medianaGasto").innerText = "❌ Error al cargar los datos.";
+        });
+}
+
+let selectedBarIndex = null; // Variable global para el índice de la barra seleccionada
+
+function cargarEvolucionGasto() {
+    //console.log("🚀 Cargando evolución del gasto...");
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjeta = document.getElementById("filtroTarjeta").value;
+
+    let url = `/gastos_mensuales?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`;
+    //console.log("🔗 URL a consultar:", url);
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //console.log("📊 Datos recibidos:", data);
+            actualizarGraficoGastos(data);
+        })
+        .catch(error => console.error("❌ Error al cargar evolución de gasto:", error));
+}   
+
+function cargarGastoPorCategoria() {
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjeta = document.getElementById("filtroTarjeta").value;
+    let categoria = document.getElementById("filtroCategoria").value;
+
+    let url;
+    if (categoria === "Todas") {
+        url = `/gasto_por_categorias?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`;
+    } else {
+        url = `/gasto_categoria?categoria=${categoria}&fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`;
+    }
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //console.log("📊 Datos recibidos de la API:", data);
+
+            if (categoria === "Todas") {
+                actualizarGraficoGastoPorCategorias(data);
+                // 🔹 Extraer transacciones correctamente por categoría
+                let transaccionesPorCategoria = data.transacciones || {};
+                let transaccionesTotales = Object.values(transaccionesPorCategoria).flat(); // Aplanar todas las transacciones
+
+                actualizarResumenCategoria("Todas", { 
+                    valores: data.valores, 
+                    transacciones: transaccionesTotales 
+                });
+
+            } else {
+                actualizarGraficoCategoria(data);
+                // 🔹 Asegurar que `transacciones` llega correctamente cuando se selecciona una categoría
+                let transaccionesCategoria = data.transacciones || [];
+
+                actualizarResumenCategoria(categoria, { 
+                    valores: data.valores || [], 
+                    transacciones: transaccionesCategoria
+                });
+            }
+        })
+        .catch(error => console.error("❌ Error al cargar gasto por categoría:", error));
+}
+
+function actualizarResumenCategoria(categoria, datos) {
+    
+    console.log("📂 Categoría seleccionada:", categoria);
+    console.log("🔍 Datos recibidos en actualizarResumenCategoria:", datos);
+
+    let totalGastado;
+    //let cantidadTransacciones;
+    //let cantidadTransacciones = 0;
+
+    let cantidadTransacciones = datos.transacciones && Array.isArray(datos.transacciones) ? datos.transacciones.length : 0;
+    console.log("📊 Número de transacciones calculadas:", cantidadTransacciones);
+
+    if (categoria === "Todas") {
+        totalGastado = Array.isArray(datos.valores) ? datos.valores.reduce((a, b) => a + b, 0) : 0;
+        //cantidadTransacciones = Array.isArray(datos.valores) ? datos.valores.length : 0;  // Contar valores en vez de transacciones
+        cantidadTransacciones = datos.transacciones ? datos.transacciones.length : 0;
+    } else {
+        totalGastado = datos.valores.reduce((a, b) => a + b, 0);
+        //cantidadTransacciones = Array.isArray(datos.transacciones) ? datos.transacciones.length : 0;
+        cantidadTransacciones = datos.transacciones && Array.isArray(datos.transacciones) ? datos.transacciones.length : 0;
+    }
+
+    document.getElementById("nombreCategoriaResumen").innerText = `📂 Categoría: ${categoria}`;
+    document.getElementById("totalGastadoResumen").innerText = `💰 Total Gastado: RD$ ${totalGastado ? totalGastado.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}`;
+    document.getElementById("cantidadTransaccionesResumen").innerText = `📊 Transacciones: ${cantidadTransacciones}`;
+    
+    document.getElementById("resumenCategoriaSeleccionada").style.display = "block";
+    
+    // Mostrar transacciones automáticamente
+    mostrarTransaccionesDeCategoria(categoria);
+}
+
+function actualizarGraficoGastoPorCategorias(datos) {
+    let ctx = document.getElementById("graficoCategoria").getContext("2d");
+
+    let labels = datos.labels;
+    let valores = datos.valores;
+
+    let chartData = {
+        labels: labels,
+        datasets: [{
+            label: "Gasto Total por Categoría",
+            data: valores,
+            backgroundColor: valores.map(() => "rgba(54, 162, 235, 0.5)"), // Color por defecto
+            borderColor: "rgba(54, 162, 235, 1)", 
+            borderWidth: 2
+        }]
+    };
+
+    if (window.categoriaChart) {
+        window.categoriaChart.destroy();
+    }
+
+    window.categoriaChart = new Chart(ctx, {
+        type: "bar",
+        data: chartData,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true }
+            },
+            plugins: {
+                legend: { display: false }
+            },
+            onClick: function(event, elements) {
+                let chart = this;
+                let activePoints = chart.getElementsAtEventForMode(event, 'nearest', { intersect: false }, true);
+                let xAxis = chart.scales.x;
+                
+                if (activePoints.length > 0) {
+                    let index = activePoints[0].index;
+                    let categoriaSeleccionada = labels[index];
+                    //console.log("📌 Categoría seleccionada:", categoriaSeleccionada);
+                    mostrarTransaccionesDeCategoria(categoriaSeleccionada);
+ 
+                    // Resaltar la barra seleccionada
+                    selectedBarIndex = index;
+                    chartData.datasets[0].backgroundColor = valores.map((_, i) => i === selectedBarIndex ? "rgba(0, 76, 153, 0.7)" : "rgba(54, 162, 235, 0.5)");
+                    chart.update();
+                } else {
+                    // Detectar si el usuario hizo clic en el eje X (categoría) o en el eje Y (zona de selección)
+                    let yAxis = chart.scales.y;
+                    let xPos = event.x;
+                    let yPos = event.y;
+                    
+                    let closestLabelIndex = xAxis.ticks.findIndex(tick => Math.abs(tick.x - xPos) < 20);
+                    let inYAxisRange = yPos >= yAxis.top && yPos <= yAxis.bottom; // Permitir clic en todo el eje Y
+ 
+                    if (closestLabelIndex !== -1 && inYAxisRange) {
+                        let categoriaSeleccionada = labels[closestLabelIndex];
+                        //console.log("📌 Categoría seleccionada desde el eje X o Y:", categoriaSeleccionada);
+                        mostrarTransaccionesDeCategoria(categoriaSeleccionada);
+ 
+                        // Resaltar la barra correspondiente
+                        selectedBarIndex = closestLabelIndex;
+                        chartData.datasets[0].backgroundColor = valores.map((_, i) => i === selectedBarIndex ? "rgba(0, 76, 153, 0.7)" : "rgba(54, 162, 235, 0.5)");
+                        chart.update();
+                    }
+                }
+            }
+        }
+    });
+}
+
+function actualizarGraficoCategoria(datos) {
+    let ctx = document.getElementById("graficoCategoria").getContext("2d");
+
+    let labels = datos.labels.map(fecha => {
+        let opciones = { year: "numeric", month: "long" };
+        let fechaObjeto = new Date(fecha + "-02");
+        let partesFecha = fechaObjeto.toLocaleDateString("es-ES", opciones).split(" ");
+        return partesFecha[0] + " " + partesFecha[2]; // "Enero 2025"
+    });
+
+    let valores = datos.valores;
+
+    let chartData = {
+        labels: labels,
+        datasets: [{
+            label: `Gasto de ${document.getElementById("filtroCategoria").value}`,
+            data: valores,
+            backgroundColor: "rgba(54, 162, 235, 0.5)", // Cambiado
+            borderColor: "rgba(54, 162, 235, 1)", // Cambiado
+            borderWidth: 2, // Asegurado
+            fill: true // Asegurado
+        }]
+    };
+
+    if (window.categoriaChart) {
+        window.categoriaChart.destroy();
+    }
+
+    window.categoriaChart = new Chart(ctx, {
+        type: "bar",
+        data: chartData,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false, // Asegura que la proporción del gráfico se mantenga
+            scales: {
+                y: { beginAtZero: true }
+            },
+            plugins: {
+                legend: { display: false } // 🔹 Eliminar la leyenda en el gráfico de categoría individual
+            }
+        }
+    });
+}
+
+function mostrarTransaccionesDeCategoria(categoria) {
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjeta = document.getElementById("filtroTarjeta").value;
+
+    let contenedor = document.getElementById("contenedorTarjetasTransacciones");
+    contenedor.innerHTML = "";
+
+    if (categoria === "Todas") {
+        console.log("📌 Mostrando transacciones para todas las categorías...");
+        let transacciones = document.getElementById("cantidadTransaccionesResumen").innerText.match(/\d+/);
+        transacciones = transacciones ? parseInt(transacciones[0]) : 0;
+
+        if (transacciones === 0) {
+            contenedor.innerHTML = `<p class="text-center text-muted">No hay transacciones registradas.</p>`;
+            return;
+        }
+
+        // Cargar las transacciones ya almacenadas en el resumen de categoría
+        fetch(`/gasto_por_categorias?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`)
+            .then(response => response.json())
+            .then(data => {
+                let transaccionesTotales = Object.values(data.transacciones || {}).flat();
+
+                transaccionesTotales.forEach(transaccion => {
+                    let tarjeta = `
+                        <div class="col-md-6">
+                            <div class="card mb-2 shadow-sm">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title">${transaccion.comercio}</h6>
+                                    <p class="card-text"><strong>Fecha:</strong> ${transaccion.fecha}</p>
+                                    <p class="card-text"><strong>Monto:</strong> RD$ ${transaccion.monto.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                                </div>
+                            </div>
+                        </div>`;
+                    contenedor.innerHTML += tarjeta;
+                });
+
+                document.getElementById("detalleTransaccionesCategoria").style.display = "none";
+            })
+            .catch(error => console.error("❌ Error al cargar transacciones:", error));
+    } else {
+        let url = `/transacciones_por_categoria?categoria=${categoria}&fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`;
+
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                if (data.length === 0) {
+                    contenedor.innerHTML = `<p class="text-center text-muted">No hay transacciones en esta categoría.</p>`;
+                } else {
+                    data.forEach(transaccion => {
+                        let tarjeta = `
+                            <div class="col-md-6">
+                                <div class="card mb-2 shadow-sm">
+                                    <div class="card-body p-2">
+                                        <h6 class="card-title">${transaccion.comercio}</h6>
+                                        <p class="card-text"><strong>Fecha:</strong> ${transaccion.fecha}</p>
+                                        <p class="card-text"><strong>Monto:</strong> RD$ ${transaccion.monto.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                                    </div>
+                                </div>
+                            </div>`;
+                        contenedor.innerHTML += tarjeta;
+                    });
+                }
+
+                document.getElementById("detalleTransaccionesCategoria").style.display = "none";
+            })
+            .catch(error => console.error("❌ Error al cargar transacciones:", error));
+    }
+}
+
+function cargarCategoriasDisponibles(callback) {
+    //console.log("🔍 Cargando categorías disponibles...");
+
+    fetch("/obtener_nombres_categorias")
+        .then(response => response.json())
+        .then(data => {
+            //console.log("✅ Categorías obtenidas:", data);
+            let filtroCategoria = document.getElementById("filtroCategoria");
+            filtroCategoria.innerHTML = `<option value="Todas" selected> Todas</option>`; // Opción "Todas"
+
+            data.forEach(categoria => {
+                filtroCategoria.innerHTML += `<option value="${categoria}">${categoria}</option>`;
+            });
+
+            //console.log("🎯 Categorías cargadas correctamente.");
+            
+            if (callback) callback(); // Ejecuta el callback si se proporciona
+        })
+        .catch(error => console.error("❌ Error al cargar categorías:", error));
+}
+
+function actualizarGraficoGastos(datos) {
+    if (!datos || !datos.labels || !datos.valores) {
+        //console.error("Datos inválidos para el gráfico de gastos");
+        return;
+    }
+    let ctx = document.getElementById("graficoGastos").getContext("2d");
+
+    let labels = datos.labels.map(fecha => {
+        let opciones = { year: "numeric", month: "long" };
+        let fechaObjeto = new Date(fecha + "-02");  // Corrección de desplazamiento
+        let partesFecha = fechaObjeto.toLocaleDateString("es-ES", opciones).split(" ");
+        return partesFecha[0] + " " + partesFecha[2]; // "Enero 2025"
+    });
+
+    let valores = datos.valores;
+
+    let chartData = {
+        labels: labels,
+        datasets: [{
+            label: "Evolución del Gasto",
+            data: valores,
+            backgroundColor: "rgba(54, 162, 235, 0.5)", // Cambiado
+            borderColor: "rgba(54, 162, 235, 1)", // Cambiado
+            borderWidth: 2, // Asegurado
+            fill: true // Asegurado
+        }]
+    };
+
+    if (window.gastoChart) {
+        window.gastoChart.destroy();
+    }
+
+    window.gastoChart = new Chart(ctx, {
+        type: "line",
+        data: chartData,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true }
+            },
+            plugins: {
+                legend: { display: false } // 🔹 Eliminar la leyenda "Evolución del Gasto"
+            }
+        }
+    });
+}
+
+// Llamamos la función al cargar la página
+cargarCategoriasDisponibles();
+
+function cargarGastoEstimado() {
+    //console.log("📊 Cargando estimación de gasto...");
+    
+    let fechaMin = document.getElementById("fechaMin").value;
+    let fechaMax = document.getElementById("fechaMax").value;
+    let tarjeta = document.getElementById("filtroTarjeta").value;
+    let url = `/predecir_gasto?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${tarjeta}`;
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //console.log("📊 Datos recibidos para estimación:", data);
+
+            // Formatear valores
+            let gastoEstimadoFormateado = `RD$ ${data.gasto_estimado.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            let diferenciaFormateada = `RD$ ${data.diferencia.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            let variacionFormateada = `${data.variacion_porcentual.toFixed(2)}%`;
+
+            let mensajeVariacion = data.diferencia >= 0 
+                ? `(Se espera un aumento en comparación con el último mes)` 
+                : `(Se espera una reducción en comparación con el último mes)`;
+
+            document.getElementById("gastoEstimado").innerHTML = `
+                💰 ${gastoEstimadoFormateado} <br>
+                📊 Diferencia con el último mes: ${diferenciaFormateada} ${mensajeVariacion} <br>
+                🔺 Variación: ${variacionFormateada}
+            `;
+        })
+        .catch(error => {
+            console.error("❌ Error al cargar la estimación de gasto:", error);
+            document.getElementById("gastoEstimado").innerText = "Error al cargar";
+        });
+}
+
+function cargarTarjetasDisponibles(fechaMin = "", fechaMax = "", callback) {
+    //console.log("🔍 Cargando tarjetas disponibles...");
+
+    let url = "/tarjetas";
+    if (fechaMin && fechaMax) {
+        url += `?fecha_min=${fechaMin}&fecha_max=${fechaMax}`;
+    }
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            //console.log("✅ Tarjetas obtenidas:", data);
+            let filtroTarjeta = document.getElementById("filtroTarjeta");
+            filtroTarjeta.innerHTML = `<option value="">Todas</option>`; // Opción "Todas"
+
+            const tarjetaGuardada = localStorage.getItem("analisis_tarjeta");
+
+            data.forEach(tarjeta => {
+                const selected = tarjeta === tarjetaGuardada ? "selected" : "";
+                filtroTarjeta.innerHTML += `<option value="${tarjeta}" ${selected}>${tarjeta}</option>`;
+            });
+
+            if (tarjetaGuardada) {
+                filtroTarjeta.value = tarjetaGuardada;
+            }
+
+            //console.log("🎯 Tarjetas filtradas correctamente.");
+            if (callback) callback();
+        })
+        .catch(error => console.error("❌ Error al cargar tarjetas:", error));
+}
+
+document.getElementById("toggleEstimacion").addEventListener("click", function () {
+    let contenedor = document.getElementById("contenedorEstimacion");
+    if (contenedor.style.display === "none") {
+        contenedor.style.display = "block";
+        this.innerHTML = "📈 Estimación de Gasto del Próximo Mes ⬆";
+    } else {
+        contenedor.style.display = "none";
+        this.innerHTML = "📈 Estimación de Gasto del Próximo Mes ⬇";
+    }
+});
+
+document.getElementById("toggleComparacion").addEventListener("click", function () {
+    let contenedor = document.getElementById("contenedorComparacion");
+    if (contenedor.style.display === "none") {
+        contenedor.style.display = "block";
+        this.innerHTML = "📊 Comparación de Gastos entre Meses ⬆";
+    } else {
+        contenedor.style.display = "none";
+        this.innerHTML = "📊 Comparación de Gastos entre Meses ⬇";
+    }
+});
+
+document.getElementById("toggleGastosExtraordinarios").addEventListener("click", function () {
+    let contenedor = document.getElementById("contenedorGastosExtraordinarios");
+    if (contenedor.style.display === "none") {
+        contenedor.style.display = "block";
+        this.innerHTML = "🔥 Meses con Gastos Extraordinarios ⬆";
+    } else {
+        contenedor.style.display = "none";
+        this.innerHTML = "🔥 Meses con Gastos Extraordinarios ⬇";
+    }
+});
+
+document.addEventListener("DOMContentLoaded", function () {
+    let botonToggleTransacciones = document.getElementById("toggleTransacciones");
+    let contenedorTransacciones = document.getElementById("detalleTransaccionesCategoria");
+
+    botonToggleTransacciones.addEventListener("click", function () {
+        if (contenedorTransacciones.style.display === "none") {
+            contenedorTransacciones.style.display = "block";
+            botonToggleTransacciones.innerText = "📜 Ocultar transacciones";
+        } else {
+            contenedorTransacciones.style.display = "none";
+            botonToggleTransacciones.innerText = "📜 Ver transacciones";
+        }
+    });
+});
+
+</script>
+
+{% endblock %}

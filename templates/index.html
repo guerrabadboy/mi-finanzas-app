@@ -1,0 +1,1025 @@
+<!-- <!DOCTYPE html> 
+<html lang="es">
+<head> -->
+    {% extends "layout.html" %}
+    {% block content %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PWA - Transacciones</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            /* margin: 20px; */
+            padding: 0;
+            text-align: left;
+            background-color: var(--fondo);
+        }
+        .oculto {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s ease;
+        }
+        
+        .expandido {
+            overflow: hidden;
+            transition: max-height 0.4s ease;
+        }
+        #grafico-gastos {
+            max-height: 400px; /* 🔹 Limita la altura máxima del gráfico */
+            width: 100%;
+        }
+        /* 🔹 Alinear la sección de estadísticas a la izquierda */
+        #estadisticas {
+            text-align: left;
+            /* margin-left: 10px; /* Agregar margen para mejor presentación */
+        }
+        /* 🔹 Alinear la seccion de filtros a la izquierda */
+        #filtros {
+            text-align: left;
+            /* margin-left: 10px; /* Agregar margen para mejor presentación */
+        }
+        .transaccion-card {
+            background-color: var(--tarjeta);
+            color: var(--texto); /* ✅ Agrega esto */
+            border-radius: 10px;
+            padding: 8px;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .transaccion-card:hover {
+            transform: scale(1.02);
+        }
+
+        .fecha-transaccion {
+            font-size: 0.9rem;
+            /*color: #6c757d;   */
+            color: var(--texto);
+        }
+
+        .monto-transaccion {
+            font-size: 1.1rem;
+            color: #e50000;
+            font-weight: bold;
+            text-align: right;
+        }
+
+        .tarjeta-transaccion {
+            font-size: 1rem;
+            font-weight: bold;
+            /*color: #343a40;   */
+            color: var(--texto);
+            text-align: left;
+            margin-bottom: 3px;
+        }
+
+        .descripcion-transaccion {
+            font-size: 0.9rem;
+            /*color: #495057;  */
+            color: var(--texto);
+            text-align: left;
+            margin-bottom: 0;
+        }
+        .tarjeta-mes {
+            cursor: pointer;
+        }   
+
+        /*.transaccion-card.oculta {
+            background-color: #dee2e6 !important;
+            color: #6c757d !important;
+            opacity: 0.8;
+        }   */
+        .transaccion-card.oculta {
+            background-color: var(--tarjeta) !important;
+            color: var(--texto) !important;
+            opacity: 0.5;
+        }
+
+        #estadisticas .card {
+            border-radius: 8px;
+            background-color: var(--tarjeta);
+            text-align: left; /* 🔹 Justificar el contenido a la izquierda */
+            padding: 8px; /* 🔹 Reducir padding aún más */
+            /* margin-bottom: 5px; /* 🔹 Reducir espacio entre elementos */
+        }
+        
+        #estadisticas .card-title {
+            font-size: 1.2rem;
+            font-weight: bold;
+            /* margin-bottom: 5px; */
+        }
+
+        #btn-agregar-transaccion {
+            position: fixed;
+            bottom: 90px; /* lo sube por encima del footer */
+            right: 20px;
+            width: 56px;
+            height: 56px;
+            font-size: 24px;
+            line-height: 1;
+            padding: 0;
+            border-radius: 50%;
+            z-index: 1050;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.fade .modal-dialog {
+            transform: translateY(-20px);
+            transition: transform 0.3s ease-out, opacity 0.3s ease-in-out;
+        }
+        .modal.show .modal-dialog {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        /* Custom CSS for acciones-flotantes */
+        #acciones-flotantes {
+            position: fixed;
+            bottom: 160px;
+            right: 20px;
+            z-index: 1051;
+            display: none;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        #acciones-flotantes.mostrar {
+            display: flex !important;
+            opacity: 1;
+            transform: translateY(0);
+        }
+    body.modo-oscuro {
+        --fondo: #121212;
+        --tarjeta: #1e1e1e;
+        --texto: #ffffff;
+    }
+ 
+    body:not(.modo-oscuro) {
+        --fondo: #f8f9fa;
+        --tarjeta: #ffffff;
+        --texto: #212529;
+    }
+ 
+    body {
+        color: var(--texto);
+    }
+ 
+    .transaccion-card,
+    #estadisticas .card {
+        color: var(--texto);
+    }
+    </style>
+    <script>
+        if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/static/service-worker.js')
+        .then(() => console.log("Service Worker registrado"))
+        .catch((error) => console.log("Error registrando Service Worker", error));
+}
+
+function formatearFecha(fecha) {
+    const partes = fecha.split("-");
+    if (partes.length === 3) {
+        return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+    return fecha;
+}
+
+function toggleTransacciones(id, boton) {
+    const contenedor = document.getElementById(id);
+    if (contenedor.classList.contains("oculto")) {
+        contenedor.classList.remove("oculto");
+        contenedor.classList.add("expandido");
+        contenedor.style.maxHeight = contenedor.scrollHeight + "px";
+        boton.textContent = "Ocultar transacciones";
+    } else {
+        contenedor.style.maxHeight = "0px";
+        setTimeout(() => {
+            contenedor.classList.remove("expandido");
+            contenedor.classList.add("oculto");
+        }, 400); // coincide con el tiempo de transición
+        boton.textContent = "Ver transacciones";
+    }
+}
+
+function actualizarTablaTransacciones() {
+    const contenedoresExpandidos = new Set(
+        Array.from(document.querySelectorAll('.expandido')).map(div => div.id)
+    );
+    const fechaMin = document.getElementById("fecha_min").value;
+    const fechaMax = document.getElementById("fecha_max").value;
+    const comercio = document.getElementById("buscar_comercio").value;
+    const tarjeta = document.getElementById("filtro_tarjeta").value;
+
+    let url = `/transacciones?fecha_min=${fechaMin}&fecha_max=${fechaMax}&comercio=${encodeURIComponent(comercio)}&tarjeta=${encodeURIComponent(tarjeta)}`;
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            const contenedorTransacciones = document.getElementById("contenedor-transacciones");
+            contenedorTransacciones.innerHTML = ''; // Limpiar tarjetas antes de agregar nuevas
+
+            // Agrupar por mes
+            const transaccionesPorMes = new Map();
+
+            data.forEach(transaccion => {
+                const fecha = transaccion.fecha;
+                if (!fecha || !fecha.includes("-")) return;
+
+                const [anio, mes] = fecha.split("-");
+                const claveMes = `${anio}-${mes}`;
+                if (!transaccionesPorMes.has(claveMes)) {
+                    transaccionesPorMes.set(claveMes, []);
+                }
+                transaccionesPorMes.get(claveMes).push(transaccion);
+            });
+
+            const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+            // Ordenar claves cronológicamente (más recientes primero)
+            const clavesOrdenadas = Array.from(transaccionesPorMes.keys()).sort((a, b) => b.localeCompare(a));
+
+            clavesOrdenadas.forEach(clave => {
+                const [anio, mes] = clave.split("-");
+                const nombreMes = meses[parseInt(mes, 10) - 1];
+                const transaccionesDelMes = transaccionesPorMes.get(clave);
+
+                const totalMes = transaccionesDelMes.reduce((sum, t) => {
+                    const montoNumerico = parseFloat(t.monto.replace(/[^\d.-]/g, '').replace(',', '.'));
+                    let multiplicador = 1;
+                    if (t.moneda === 'Dólar estadounidense') multiplicador = 62.5;
+                    else if (t.moneda === 'Peso colombiano') multiplicador = 0.0151;
+                    return sum + (isNaN(montoNumerico) ? 0 : montoNumerico * multiplicador);
+                }, 0).toLocaleString('es-DO', { style: 'currency', currency: 'DOP' });
+
+                const contenedorMes = document.createElement("div");
+                contenedorMes.className = "card shadow-sm mb-4";
+
+                const idContenedorTransacciones = `transacciones-${clave}`;
+
+                contenedorMes.innerHTML = `
+                    <div class="card-body">
+                        <h5 class="mb-2">📅 ${nombreMes} ${anio}</h5>
+                        <p class="mb-1"><strong>Total gastado:</strong> ${totalMes}</p>
+                        <p class="mb-2"><strong>Transacciones:</strong> ${transaccionesDelMes.length}</p>
+                        <button class="btn btn-outline-primary btn-sm mb-2" type="button" onclick="toggleTransacciones('${idContenedorTransacciones}', this)">Ver transacciones</button>
+                        <div id="${idContenedorTransacciones}" class="mt-3 oculto"></div>
+                    </div>
+                `;
+                contenedorTransacciones.appendChild(contenedorMes);
+                // Agregar transacciones al contenedor oculto
+                const contenedorDetalles = contenedorMes.querySelector(`#${idContenedorTransacciones}`);
+                transaccionesDelMes.forEach(transaccion => {
+                    const esOculta = transaccion.oculta === 1 || transaccion.oculta === true || transaccion.oculta === "1";
+                    const claseOculta = esOculta ? 'oculta' : '';
+                    const textoBoton = esOculta ? '🔁 Restaurar' : '🗑️ Ocultar';
+ 
+                    const tarjetaHTML = `
+                        <div class="card transaccion-card shadow-sm mb-2 ${claseOculta}">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between">
+                                    <span class="fecha-transaccion">${formatearFecha(transaccion.fecha)}</span>
+                                    <span class="monto-transaccion"><strong>${transaccion.monto}</strong></span>
+                                </div>
+                                <hr>
+                                <p class="tarjeta-transaccion">💳 ${transaccion.tarjeta} - ****${transaccion.ultimos_digitos}</p>
+                                <p class="descripcion-transaccion">🏬 ${transaccion.comercio}</p>
+                                <p class="text-muted mb-1 categoria-transaccion" data-id="${transaccion.id}" style="cursor: pointer;">
+                                    ${transaccion.categoria 
+                                        ? `${transaccion.emoticono || "📂"} <strong>${transaccion.categoria}</strong>` 
+                                        : `<strong class="text-danger">📂 Sin Categoria – <a href="javascript:void(0)" onclick="event.preventDefault(); abrirModalCambioCategoria(${transaccion.id}, '')">Asignar</a></strong>`}
+                                </p>
+                                <div class="d-flex justify-content-end gap-2 mt-2">
+                                  <button class="btn btn-sm btn-outline-primary" title="Cambiar categoría" onclick="abrirModalCambioCategoria(${transaccion.id}, '${transaccion.categoria || ''}')">
+                                    <i class="bi bi-pencil-square"></i>
+                                  </button>
+                                  <button class="btn btn-sm ${esOculta ? 'btn-outline-success' : 'btn-outline-danger'}" title="${textoBoton}" onclick="event.stopPropagation(); toggleOcultarTransaccion(${transaccion.id})">
+                                    <i class="bi ${esOculta ? 'bi-eye' : 'bi-eye-slash'}"></i>
+                                  </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    contenedorDetalles.innerHTML += tarjetaHTML;
+                });
+                // Si el contenedor de este mes estaba expandido, vuelve a expandirlo
+                if (contenedoresExpandidos.has(idContenedorTransacciones)) {
+                    const boton = contenedorMes.querySelector('button');
+                    toggleTransacciones(idContenedorTransacciones, boton);
+                }
+            });
+        })
+        .catch(error => console.error("Error al actualizar las tarjetas de transacciones:", error));
+}
+// 🔹 Función para actualizar las tarjetas de transacciones por mes seleccionado
+async function actualizarTarjetasTransaccionesPorMes(fechaInicio, fechaFin, comercio, tarjeta) {
+    let url = `/transacciones?fecha_min=${fechaInicio}&fecha_max=${fechaFin}&comercio=${encodeURIComponent(comercio)}&tarjeta=${encodeURIComponent(tarjeta)}`;
+
+    console.log("🔎 Consultando transacciones con URL:", url);
+
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        console.log("📊 Transacciones recibidas:", data);
+
+        const contenedorTransacciones = document.getElementById("contenedor-transacciones");
+        contenedorTransacciones.innerHTML = ''; // Limpiar antes de agregar nuevas
+
+        data.forEach(transaccion => {
+            const tarjetaHTML = `
+                <div class="card transaccion-card shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <span class="fecha-transaccion">${transaccion.fecha}</span>
+                            <span class="monto-transaccion"><strong>${transaccion.monto}</strong></span>
+                        </div>
+                        <hr>
+                        <p class="tarjeta-transaccion">💳 ${transaccion.tarjeta} - ****${transaccion.ultimos_digitos}</p>
+                        <p class="descripcion-transaccion">🏬 ${transaccion.comercio}</p>
+                    </div>
+                </div>
+            `;
+            contenedorTransacciones.innerHTML += tarjetaHTML;
+        });
+
+    } catch (error) {
+        console.error("❌ Error al actualizar las tarjetas de transacciones:", error);
+    }
+}
+
+async function toggleOcultarTransaccion(id) {
+    try {
+        const response = await fetch("/toggle_ocultar_transaccion", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id })
+        });
+
+        const result = await response.json();
+        if (response.ok) {
+            actualizarTodo();
+        } else {
+            alert("❌ Error: " + (result.error || "No se pudo actualizar."));
+        }
+    } catch (error) {
+        console.error("❌ Error al ocultar/restaurar:", error);
+        alert("❌ Error al ocultar/restaurar la transacción.");
+    }
+}
+
+// 🔹 Función para actualizar todas las secciones dinámicamente sin esperar clics fuera del gráfico
+function actualizarTodo() {
+    console.log("🔄 actualizarTodo() fue llamado");
+    const fechaMin = document.getElementById("fecha_min").value;
+    const fechaMax = document.getElementById("fecha_max").value;
+    const comercio = document.getElementById("buscar_comercio").value;
+    const tarjeta = document.getElementById("filtro_tarjeta").value; // Nuevo filtro de tarjeta
+
+    console.log(`📅 Fechas: ${fechaMin} - ${fechaMax}, Comercio: ${comercio}, Tarjeta: ${tarjeta}`);
+
+    actualizarEstadisticas(fechaMin, fechaMax, comercio, tarjeta);
+    actualizarTablaTransacciones(fechaMin, fechaMax, comercio, tarjeta);
+    /*actualizarGraficoGastos(fechaMin, fechaMax, comercio, tarjeta); */
+    actualizarListaComercios();
+}
+document.addEventListener("DOMContentLoaded", function() {
+   
+// Recuperar filtros desde localStorage
+const fechaMinGuardada = localStorage.getItem("filtro_fecha_min");
+const fechaMaxGuardada = localStorage.getItem("filtro_fecha_max");
+const comercioGuardado = localStorage.getItem("filtro_comercio");
+const tarjetaGuardada = localStorage.getItem("filtro_tarjeta");
+
+if (fechaMinGuardada) document.getElementById("fecha_min").value = fechaMinGuardada;
+if (fechaMaxGuardada) document.getElementById("fecha_max").value = fechaMaxGuardada;
+if (comercioGuardado) document.getElementById("buscar_comercio").value = comercioGuardado;
+if (tarjetaGuardada) document.getElementById("filtro_tarjeta").value = tarjetaGuardada;
+
+// 🔹 Cargar estadísticas, lista de comercios y gráfico automáticamente, grafico
+actualizarTodo();
+
+// Llamar a la función al cargar la página
+actualizarListaTarjetas();
+document.getElementById("fecha_min").addEventListener("change", actualizarListaTarjetas);
+document.getElementById("fecha_max").addEventListener("change", actualizarListaTarjetas);
+
+// 🔹 Asegurar que la tabla y los gráficos se actualicen igual que las estadísticas
+document.getElementById("fecha_min").addEventListener("change", () => {
+    localStorage.setItem("filtro_fecha_min", document.getElementById("fecha_min").value);
+    actualizarTodo();  // Asegura que todo se actualice
+    actualizarListaComercios();
+    actualizarTablaTransacciones(); // Fuerza actualización de la tabla
+});
+document.getElementById("fecha_max").addEventListener("change", () => {
+    localStorage.setItem("filtro_fecha_max", document.getElementById("fecha_max").value);
+    actualizarTodo();
+    actualizarListaComercios();
+    actualizarTablaTransacciones();
+});
+document.getElementById("buscar_comercio").addEventListener("input", () => {
+    localStorage.setItem("filtro_comercio", document.getElementById("buscar_comercio").value);
+    actualizarTodo();
+});
+    // 🔹 Asegurar que el gráfico se actualice al cambiar la tarjeta
+    document.getElementById("filtro_tarjeta").addEventListener("change", () => {
+        localStorage.setItem("filtro_tarjeta", document.getElementById("filtro_tarjeta").value);
+        actualizarTodo();
+    });
+        fetch('/asignar_categorias', { method: 'POST' })
+            .then(response => response.json())
+            .then(data => console.log("✅ Categorías actualizadas automáticamente:", data))
+        .catch(error => console.error("❌ Error al asignar categorías:", error));
+        
+        // Ejecutar automáticamente el lector de correos si ya hay configuración guardada
+        fetch('/ejecutar_lector_automatico')
+          .then(response => response.json())
+          .then(data => console.log("📥 Lector automático:", data.mensaje))
+          .catch(error => console.error("❌ Error ejecutando lector automático:", error));
+            });
+
+async function actualizarListaComercios() {
+    const fechaMin = document.getElementById("fecha_min").value;
+    const fechaMax = document.getElementById("fecha_max").value;
+    const tarjeta = document.getElementById("filtro_tarjeta").value; // 🔹 Ahora también filtramos por tarjeta
+
+    console.log(`📢 Actualizando lista de comercios para fechas: ${fechaMin} - ${fechaMax}, Tarjeta: ${tarjeta}`);
+
+    try {
+        // 🔹 Agregar la tarjeta como parámetro en la solicitud
+        const response = await fetch(`/comercios?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${encodeURIComponent(tarjeta)}`);
+        const comercios = await response.json();
+
+        console.log("✅ Comercios recibidos:", comercios);
+
+        const listaComercios = document.getElementById("lista-comercios");
+        listaComercios.innerHTML = "";  // Limpiar la lista antes de agregar los nuevos valores
+
+        comercios.forEach(comercio => {
+            const option = document.createElement("option");
+            option.value = comercio;
+            listaComercios.appendChild(option);
+        });
+
+
+    } catch (error) {
+        console.error("❌ Error al actualizar la lista de comercios:", error);
+    }
+}
+
+        function limpiarFiltros() {
+            const fechaActual = new Date().toISOString().split("T")[0];
+            const fechaPasada = new Date();
+            fechaPasada.setDate(fechaPasada.getDate() - 30);
+            const fechaPasadaFormat = fechaPasada.toISOString().split("T")[0];
+
+            document.getElementById("fecha_min").value = fechaPasadaFormat;
+            document.getElementById("fecha_max").value = fechaActual;
+            document.getElementById("buscar_comercio").value = "";
+
+            // Recargar todas las transacciones
+            fetch('/transacciones')
+                .then(response => response.json())
+                .then(data => {
+                    const tabla = document.getElementById('tabla-transacciones');
+                    tabla.innerHTML = ''; // Limpiar tabla antes de agregar nuevos datos
+
+                    data.forEach(transaccion => {
+                        const fila = document.createElement('tr');
+                        fila.innerHTML = `
+                            <td>${transaccion.fecha}</td>
+                            <td>${transaccion.tarjeta}</td>
+                            <td>${transaccion.ultimos_digitos}</td>
+                            <td>${transaccion.monto}</td>
+                            <td class="oculto">${transaccion.moneda}</td>
+                            <td>${transaccion.comercio}</td>
+                        `;
+                        tabla.appendChild(fila);
+                    });
+                })
+                .catch(error => console.error('Error al recargar transacciones:', error));
+        }
+    </script>
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+</head>
+<body>
+
+<div class="container mt-4">
+    <h1 class="mb-3"><span class="badge bg-secondary">📊 Transacciones</span></h1>
+    <p class="text-left">Visualiza todas tus transacciones.</p>
+</div>
+    <!-- Sección de filtros -->
+    <section id="filtros">
+        <!-- <div class="card p-3 mb-3"> -->
+            <div class="card p-3 mb-3" style="background-color: var(--tarjeta); color: var(--texto);">
+            <div class="row g-2 justify-content-start">
+                <div class="col-12 col-sm-4">
+                    <label for="fecha_min">Fecha Mínima:</label>
+                    <input type="date" id="fecha_min" class="form-control" placeholder="Fecha mínima">
+                </div>
+                <div class="col-12 col-sm-4">
+                    <label for="fecha_max">Fecha Maxima:</label>
+                    <input type="date" id="fecha_max" class="form-control" placeholder="Fecha máxima">
+                </div>
+                <div class="col-12 col-sm-4">
+                    <label for="fecha_max">Comercios:</label>
+                    <input type="text" id="buscar_comercio" class="form-control" placeholder="Buscar.." list="lista-comercios">
+                    <datalist id="lista-comercios"></datalist>
+                    <!-- 🔹 Botón de refrescar al lado del campo de comercio -->
+                    <button class="btn btn-warning btn-sm ms-2 d-none" onclick="location.reload()">🔃</button>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <label for="filtro_tarjeta">Tarjeta:</label>
+                    <select id="filtro_tarjeta" class="form-control">
+                        <option value="">Todas las tarjetas</option>
+                    </select>
+                </div>
+                <div class="col-12 d-flex justify-content-center gap-3">
+                    <button class="btn btn-primary px-4 d-none" onclick="filtrarTransacciones()">🔍 Buscar</button>
+                    <button class="btn btn-secondary px-4 d-none" onclick="limpiarFiltros()">🧹 Limpiar</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="estadisticas" class="container my-3">
+        <div class="card shadow-sm p-3">
+            <div class="card-body">
+                <h2 class="card-title">📊 Resumen</h2>
+                <p><strong>Total gastado:</strong> <span id="total-gastado">Cargando...</span></p>
+                <p><strong>Total gastado por moneda:</strong> <span id="total-por-moneda">Cargando...</span></p>
+                <p><strong>Transacciones por tarjeta:</strong> <span id="transacciones-por-tarjeta">Cargando...</span></p>
+                <p><strong>Top 5 comercios con más transacciones:</strong></p>
+                <ul id="top-comercios"></ul>
+            </div>
+        </div>
+    </section>
+
+    <section id="lista-transacciones">
+        <div id="contenedor-transacciones">
+            {% set mes_actual = "" %}
+            {% for transaccion in transacciones %}
+                {% if transaccion[0] and "-" in transaccion[0] %}
+                    {% set fecha_parts = transaccion[0].split("-") %}
+                    {% if fecha_parts|length >= 2 %}
+                        {% set anio_mes = fecha_parts[0] ~ "-" ~ fecha_parts[1] %}
+                        {% set nombre_mes = fecha_parts[1]|int %}
+                        {% set meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] %}
+
+                        {% if anio_mes != mes_actual %}
+                            <h4 class="mt-4 mb-2">📅 {{ meses[nombre_mes-1] }} {{ fecha_parts[0] }}</h4>
+                            {% set mes_actual = anio_mes %}
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
+                <div class="card transaccion-card shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <span class="fecha-transaccion">{{ transaccion[0] }}</span>
+                            <span class="monto-transaccion"><strong>{{ transaccion[3] }}</strong></span>
+                        </div>
+                        <hr>
+                        <p class="tarjeta-transaccion">💳 {{ transaccion[1] }} - ****{{ transaccion[2] }}</p>
+                        <p class="descripcion-transaccion">🏬 {{ transaccion[5] }}</p>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+    <script>
+        async function filtrarTransacciones() {
+            const fechaMin = document.getElementById('fecha_min').value;
+            const fechaMax = document.getElementById('fecha_max').value;
+            const comercio = document.getElementById('buscar_comercio').value.trim();
+
+            let url = `/transacciones?fecha_min=${fechaMin}&fecha_max=${fechaMax}&comercio=${encodeURIComponent(comercio)}`;
+            
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                const tabla = document.getElementById('tabla-transacciones');
+                tabla.innerHTML = ''; // Limpiar tabla antes de agregar nuevos datos
+                
+                data.forEach(transaccion => {
+                    const fila = document.createElement('tr');
+                    fila.innerHTML = `
+                        <td>${transaccion.fecha}</td>
+                        <td>${transaccion.tarjeta}</td>
+                        <td>${transaccion.ultimos_digitos}</td>
+                        <td>${transaccion.monto}</td>
+                        <td class="oculto">${transaccion.moneda}</td>
+                        <td>${transaccion.comercio}</td>
+                    `;
+                    tabla.appendChild(fila);
+                });
+
+                // Actualizar estadísticas con los mismos filtros
+                actualizarEstadisticas(fechaMin, fechaMax, comercio);
+
+            } catch (error) {
+                console.error('Error al filtrar transacciones:', error);
+            }
+        }
+
+        async function actualizarListaTarjetas() {
+            const fechaMin = document.getElementById("fecha_min").value;
+            const fechaMax = document.getElementById("fecha_max").value;
+
+            console.log(`📢 Actualizando lista de tarjetas para fechas: ${fechaMin} - ${fechaMax}`);
+
+            try {
+                const response = await fetch(`/tarjetas?fecha_min=${fechaMin}&fecha_max=${fechaMax}`);
+                const tarjetas = await response.json();
+
+                console.log("✅ Tarjetas recibidas:", tarjetas);
+
+                const listaTarjetas = document.getElementById("filtro_tarjeta");
+                listaTarjetas.innerHTML = '<option value="">Todas las tarjetas</option>';
+
+                const tarjetaGuardada = localStorage.getItem("filtro_tarjeta");
+
+                tarjetas.forEach(tarjeta => {
+                    const option = document.createElement("option");
+                    option.value = tarjeta;
+                    option.textContent = tarjeta;
+                    if (tarjeta === tarjetaGuardada) {
+                        option.selected = true;
+                    }
+                    listaTarjetas.appendChild(option);
+                });
+                actualizarTodo();
+
+            } catch (error) {
+                console.error("❌ Error al actualizar la lista de tarjetas:", error);
+            }
+        }
+
+        async function actualizarEstadisticas(fechaMin, fechaMax, comercio,tarjeta) {
+            let url = `/estadisticas?fecha_min=${fechaMin}&fecha_max=${fechaMax}&comercio=${encodeURIComponent(comercio)}&tarjeta=${encodeURIComponent(tarjeta)}`;
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                // 🔹 Agregar RD$ antes de total-gastado y formatear con comas
+                if ("total-gastado" in data) {
+                    document.getElementById("total-gastado").textContent = `RD$ ${Number(data["total-gastado"]).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                } else {
+                    document.getElementById("total-gastado").textContent = "RD$ 0.00";
+                }
+
+                // 🔹 Formatear total gastado por moneda con comas
+                const totalPorMoneda = Object.entries(data.total_por_moneda)
+                    .map(([moneda, total]) => `${moneda}: ${Number(total).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+                    .join(" | ");
+                document.getElementById("total-por-moneda").textContent = totalPorMoneda || "No disponible";
+
+                // Mostrar transacciones por tarjeta
+                const transaccionesPorTarjeta = Object.entries(data.transacciones_por_tarjeta)
+                    .map(([tarjeta, cantidad]) => `${tarjeta}: ${cantidad}`)
+                    .join(" | ");
+                document.getElementById("transacciones-por-tarjeta").textContent = transaccionesPorTarjeta || "No disponible";
+
+                // Mostrar top 5 comercios
+                const topComerciosLista = document.getElementById("top-comercios");
+                topComerciosLista.innerHTML = "";
+                data.top_comercios.forEach(([comercio, cantidad]) => {
+                    const item = document.createElement("li");
+                    item.textContent = `${comercio}: ${cantidad} transacciones`;
+                    topComerciosLista.appendChild(item);
+                });
+
+            } catch (error) {
+                console.error("Error al actualizar estadísticas:", error);
+                document.getElementById("total-gastado").textContent = "Error al cargar";
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Modal: Cambiar categoría de una transacción -->
+    <div class="modal fade" id="modalCambioCategoria" tabindex="-1" aria-labelledby="modalCambioCategoriaLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalCambioCategoriaLabel">✏️ Cambiar Categoría</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <label for="selectNuevaCategoria" class="form-label">Selecciona una nueva categoría:</label>
+            <select id="selectNuevaCategoria" class="form-select">
+              <!-- Las opciones se cargarán dinámicamente -->
+            </select>
+            <div class="form-check d-flex align-items-center mt-3">
+                <input class="form-check-input me-2" type="checkbox" id="checkboxAplicarFuturo">
+                <label class="form-check-label mb-0" for="checkboxAplicarFuturo">
+                    Aplicar esta categoría también a futuras transacciones de este comercio
+                </label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarCambioCategoria()">Guardar cambios</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let transaccionSeleccionadaId = null;
+
+      function abrirModalCambioCategoria(idTransaccion, categoriaActual) {
+        transaccionSeleccionadaId = idTransaccion;
+
+        fetch('/obtener_nombres_categorias')
+          .then(res => res.json())
+          .then(categorias => {
+            const select = document.getElementById("selectNuevaCategoria");
+            select.innerHTML = '';
+            const opcionesUnicas = new Set();
+
+            categorias.forEach(cat => {
+            if (!opcionesUnicas.has(cat)) {
+                opcionesUnicas.add(cat);
+                const option = document.createElement("option");
+                option.value = cat;
+                option.textContent = cat || "Sin categoría";
+                if (cat === categoriaActual) option.selected = true;
+                select.appendChild(option);
+            }
+            });
+
+            const modal = new bootstrap.Modal(document.getElementById("modalCambioCategoria"));
+            modal.show();
+          });
+      }
+
+    function guardarCambioCategoria() {
+    const nuevaCategoria = document.getElementById("selectNuevaCategoria").value;
+    const aplicarAFuturo = document.getElementById("checkboxAplicarFuturo").checked;
+    if (transaccionSeleccionadaId === null) return;
+    
+    console.log("📝 Datos enviados:", {
+        id: transaccionSeleccionadaId,
+        categoria: nuevaCategoria,
+        aplicar_futuro: aplicarAFuturo
+    });
+    
+    fetch('/actualizar_categoria_transaccion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+            id: transaccionSeleccionadaId, 
+            categoria: nuevaCategoria,
+            aplicar_futuro: aplicarAFuturo
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        console.log("📥 Respuesta del servidor:", data);
+        alert(data.mensaje || "✅ Categoría actualizada");
+        const modal = bootstrap.Modal.getInstance(document.getElementById("modalCambioCategoria"));
+        modal.hide();
+        actualizarTodo(); // Refrescar tarjetas
+    })
+    .catch(error => console.error("❌ Error actualizando categoría:", error));
+    }
+    </script>
+
+<!-- Botones flotantes adicionales -->
+<div id="acciones-flotantes" class="d-flex flex-column align-items-end mb-3" style="position: fixed; bottom: 160px; right: 20px; z-index: 1051; display: none;">
+    <button class="btn btn-light shadow mb-2 w-auto d-flex align-items-center gap-2" onclick="abrirModalTransaccion()">
+        <i class="bi bi-plus-circle"></i> Nueva Transacción
+    </button>
+    <button class="btn btn-light shadow w-auto d-flex align-items-center gap-2" onclick="abrirModalCategoriaDesdeIndex()">
+        <i class="bi bi-folder-plus"></i> Nueva Categoría
+    </button>
+</div>
+<!-- Botón flotante -->
+<button id="btn-agregar-transaccion" class="btn btn-primary btn-lg rounded-circle shadow" onclick="toggleAccionesFlotantes()" title="Acciones rápidas">
+    <i class="bi bi-plus-lg"></i>
+</button>
+
+<!-- Modal para agregar transacción -->
+<div class="modal fade" id="modalAgregarTransaccion" tabindex="-1" aria-labelledby="modalAgregarTransaccionLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalAgregarTransaccionLabel">Agregar Transacción</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <form id="form-agregar-transaccion">
+          <div class="mb-3">
+            <label for="nuevo-comercio" class="form-label">Comercio</label>
+            <input type="text" class="form-control" id="nuevo-comercio" required>
+          </div>
+        
+          <div class="mb-3">
+            <label for="nueva-fecha" class="form-label">Fecha</label>
+            <input type="date" class="form-control" id="nueva-fecha" required>
+          </div>
+        
+          <div class="mb-3">
+            <label for="nuevo-monto" class="form-label">Monto</label>
+            <input type="number" step="0.01" class="form-control" id="nuevo-monto" required>
+          </div>
+        
+          <div class="mb-3">
+            <label for="nueva-moneda" class="form-label">Moneda</label>
+            <select class="form-control" id="nueva-moneda" required>
+              <option value="Peso dominicano">RD$ (Peso dominicano)</option>
+              <option value="Dólar estadounidense">USD (Dólar estadounidense)</option>
+              <option value="Peso colombiano">COP (Peso colombiano)</option>
+            </select>
+          </div>
+        
+          <div class="mb-3">
+            <label for="nueva-tarjeta" class="form-label">Tarjeta / Método de Pago</label>
+            <select class="form-control" id="nueva-tarjeta" required>
+              <option value="Efectivo">Efectivo</option>
+              <!-- Aquí se llenarán dinámicamente las tarjetas -->
+            </select>
+          </div>
+        
+        
+          <div class="mb-3">
+            <label for="nueva-categoria" class="form-label">Categoría</label>
+            <select class="form-control" id="nueva-categoria" required>
+              <option value="">Sin Categoria</option>
+              <!-- Las categorías existentes se cargarán dinámicamente -->
+            </select>
+          </div>
+        
+          <div class="text-end">
+            <button type="submit" class="btn btn-success">Guardar transacción</button>
+          </div>
+        </form>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('modalAgregarTransaccion');
+
+    modal.addEventListener('show.bs.modal', async function () {
+        // Cargar tarjetas
+        try {
+            const respTarjetas = await fetch('/obtener_tarjetas');
+            const tarjetas = await respTarjetas.json();
+            const selectTarjeta = document.getElementById('nueva-tarjeta');
+
+            // Limpiar y agregar la opción "Efectivo"
+            selectTarjeta.innerHTML = '<option value="Efectivo">Efectivo</option>';
+            tarjetas.forEach(tarjeta => {
+                if (tarjeta !== "Efectivo") {
+                    const option = document.createElement('option');
+                    option.value = tarjeta;
+                    option.textContent = tarjeta;
+                    selectTarjeta.appendChild(option);
+                }
+            });
+        } catch (error) {
+            console.error("❌ Error al cargar tarjetas:", error);
+        }
+
+        // Cargar categorías
+        try {
+            const respCategorias = await fetch('/obtener_nombres_categorias');
+            const categorias = await respCategorias.json();
+            const selectCategoria = document.getElementById('nueva-categoria');
+
+            selectCategoria.innerHTML = ''; // Limpiar
+            categorias.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                selectCategoria.appendChild(option);
+            });
+        } catch (error) {
+            console.error("❌ Error al cargar categorías:", error);
+        }
+    });
+});
+</script>
+
+<script>
+    document.getElementById("form-agregar-transaccion").addEventListener("submit", async function(event) {
+        event.preventDefault();
+    
+        const comercio = document.getElementById("nuevo-comercio").value.trim();
+        const fecha = document.getElementById("nueva-fecha").value;
+        const monto = parseFloat(document.getElementById("nuevo-monto").value);
+        const moneda = document.getElementById("nueva-moneda").value;
+        const tarjeta = document.getElementById("nueva-tarjeta").value;
+        const categoria = document.getElementById("nueva-categoria").value;
+    
+        if (!comercio || !fecha || isNaN(monto) || !moneda || !tarjeta || !categoria) {
+            alert("Por favor completa todos los campos obligatorios.");
+            return;
+        }
+    
+        const nuevaTransaccion = {
+            comercio,
+            fecha,
+            monto,
+            moneda,
+            tarjeta,
+            categoria
+        };
+    
+        try {
+            const response = await fetch("/agregar_transaccion_manual", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(nuevaTransaccion)
+            });
+    
+            const resultado = await response.json();
+    
+            if (response.ok) {
+                alert("✅ Transacción agregada correctamente.");
+                document.getElementById("form-agregar-transaccion").reset();
+                const modalEl = document.getElementById("modalAgregarTransaccion");
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.hide();
+                
+                // 🔹 Restaurar scroll y desbloquear interfaz
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+                document.body.removeAttribute('data-bs-padding-right');
+                
+                document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+                
+                // 🔹 Forzar reactivación de interacciones en caso de tildado
+                setTimeout(() => {
+                    document.activeElement?.blur();
+                    document.body.click();  // 🔹 Forzar click en body para liberar focus
+                }, 300);
+                actualizarTodo();
+            } else {
+                alert("❌ Error: " + (resultado.error || "No se pudo guardar."));
+            }
+    
+        } catch (error) {
+            console.error("❌ Error al guardar transacción:", error);
+            alert("❌ Error al guardar transacción.");
+        }
+    });
+</script>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+</script>
+  <script>
+    function toggleAccionesFlotantes() {
+        const acciones = document.getElementById("acciones-flotantes");
+        const estaVisible = acciones.classList.contains("mostrar");
+
+        if (estaVisible) {
+            acciones.classList.remove("mostrar");
+            setTimeout(() => acciones.style.display = "none", 300);  // Oculta después de animación
+        } else {
+            acciones.style.display = "flex";
+            setTimeout(() => acciones.classList.add("mostrar"), 10); // Agrega la clase después para animar
+        }
+    }
+
+    function abrirModalTransaccion() {
+      toggleAccionesFlotantes();
+      const modal = new bootstrap.Modal(document.getElementById('modalAgregarTransaccion'));
+      modal.show();
+    }
+
+    function abrirModalCategoriaDesdeIndex() {
+      toggleAccionesFlotantes();
+      const modal = new bootstrap.Modal(document.getElementById('modalNuevaCategoria'));
+      modal.show();
+    }
+
+    // Opcional: cerrar si se hace clic fuera del menú
+    document.addEventListener("click", function (event) {
+      const acciones = document.getElementById("acciones-flotantes");
+      const btn = document.getElementById("btn-agregar-transaccion");
+
+      const clickDentroAcciones = acciones.contains(event.target);
+      const clickEnBoton = btn.contains(event.target);
+
+      if (!clickDentroAcciones && !clickEnBoton) {
+        acciones.classList.remove("mostrar");
+        setTimeout(() => acciones.style.display = "none", 300);
+      }
+    });
+  </script>
+    {% include 'modal_categoria.html' %}
+</body>
+{% endblock %}
+</html> 

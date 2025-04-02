@@ -1,0 +1,51 @@
+document.addEventListener("DOMContentLoaded", function () {
+    cargarTransacciones();
+});
+
+async function cargarTransacciones() {
+    const response = await fetch("/transacciones");
+    const transacciones = await response.json();
+
+    mostrarTransacciones(transacciones);
+}
+
+function mostrarTransacciones(transacciones) {
+    const tabla = document.getElementById("tabla-transacciones");
+    tabla.innerHTML = "";
+
+    transacciones.forEach(transaccion => {
+        const fila = `<tr>
+            <td>${transaccion.fecha}</td>
+            <td>${transaccion.tarjeta}</td>
+            <td>${transaccion.ultimos_digitos}</td>
+            <td>${transaccion.monto}</td>
+            <td>${transaccion.moneda}</td>
+            <td>${transaccion.comercio}</td>
+        </tr>`;
+        tabla.innerHTML += fila;
+    });
+}
+
+function filtrarTransacciones() {
+    const fechaMin = document.getElementById("fecha_min").value;
+    const fechaMax = document.getElementById("fecha_max").value;
+    const comercio = document.getElementById("buscar_comercio").value.toLowerCase();
+
+    fetch("/transacciones")
+        .then(response => response.json())
+        .then(transacciones => {
+            let filtradas = transacciones;
+
+            if (fechaMin) {
+                filtradas = filtradas.filter(t => t.fecha >= fechaMin);
+            }
+            if (fechaMax) {
+                filtradas = filtradas.filter(t => t.fecha <= fechaMax);
+            }
+            if (comercio) {
+                filtradas = filtradas.filter(t => t.comercio.toLowerCase().includes(comercio));
+            }
+
+            mostrarTransacciones(filtradas);
+        });
+}

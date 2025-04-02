@@ -1,0 +1,885 @@
+{% extends "layout.html" %}
+
+{% block content %}
+
+<style>
+    #editorPalabrasClave .btn-sm {
+    height: 40px !important;
+    width: 40px !important;
+    margin-left: 10px; 
+}
+    body.dark-mode {
+    background-color: #121212;
+    color: #e0e0e0;
+}
+
+    body.dark-mode .card {
+    background-color: #1e1e1e;
+    border-color: #333;
+    color: #ffffff;
+}
+
+    body.dark-mode .form-control,
+    body.dark-mode .form-check-input,
+    body.dark-mode .btn {
+    background-color: #2a2a2a;
+    color: #fff;
+    border-color: #444;
+}
+
+    body.dark-mode .list-group-item {
+    background-color: #1e1e1e;
+    color: #fff;
+    border-color: #333;
+}
+    body.dark-mode .card p,
+    body.dark-mode .card h5,
+    body.dark-mode .card h6,
+    body.dark-mode .card span,
+    body.dark-mode .card label,
+    body.dark-mode .form-label {
+        color: #ffffff;
+    }
+
+    body.dark-mode .list-group-item span {
+        color: #ffffff;
+    }
+
+    /* Estilos para modales en modo oscuro */
+    body.dark-mode .modal-content {
+        background-color: #1e1e1e;
+        color: #ffffff;
+    }
+
+    body.dark-mode .modal-header,
+    body.dark-mode .modal-body,
+    body.dark-mode .modal-footer {
+        background-color: #1e1e1e;
+        color: #ffffff;
+    }
+
+    body.dark-mode .modal-content .form-control {
+        background-color: #2a2a2a;
+        color: #ffffff;
+        border-color: #444;
+    }
+
+    body.dark-mode .modal-content .btn {
+        background-color: #2a2a2a;
+        color: #ffffff;
+        border-color: #444;
+    }
+</style>
+
+<div class="container mt-4">
+    <h1 class="mb-3"><span class="badge bg-secondary">👤 Mi Cuenta</span></h1>
+    <p class="text-left">Configura tu perfil y preferencias de la aplicación.</p>
+
+    <!-- Sección: Mi Perfil -->
+    <h5 class="mb-2 mt-4">🙍‍♂️ Mi Perfil</h5>
+    <div class="card shadow-sm p-4 mb-4">
+        <p class="mb-3">Administra tu información personal.</p>
+        <button class="btn btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#modalPerfil">✏️ Editar perfil</button>
+    </div>
+
+    <!-- Sección: Configuración -->
+    <h5 class="mb-2 mt-4">⚙️ General</h5>
+    <div class="card shadow-sm p-4 mb-4">
+        <h6 class="mb-3">📧 Correos electrónicos registrados</h6>
+        <form class="row g-3 mb-3" onsubmit="event.preventDefault(); agregarCorreo();">
+            <div class="col-md-6">
+                <label for="nuevoCorreo" class="form-label">Proveedor de Correo</label>
+                <select id="nuevoCorreo" class="form-select">
+                    <option value="">Seleccionar...</option>
+                    <option value="gmail">Gmail</option>
+                    <option value="outlook">Outlook</option>
+                    <option value="yahoo">Yahoo</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="nuevoBanco" class="form-label">Banco</label>
+                <select id="nuevoBanco" class="form-select">
+                    <option value="">Seleccionar...</option>
+                    <option value="popular">Banco Popular</option>
+                    <option value="reservas">BanReservas</option>
+                    <option value="bhd">Banco BHD</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary w-100">💾 Guardar configuración</button>
+            </div>
+        </form>
+        <ul id="listaCorreos" class="list-group mb-3"></ul>
+    </div>
+
+    <!-- Sección: Categorías -->
+    <h5 class="mb-2 mt-4">📂 Categorías Personalizadas</h5>
+    <div class="card shadow-sm p-4 mb-4">
+        <p class="mb-3">Administra tus categorías personalizadas.</p>
+        <div id="listaCategoriasDinamica" class="list-group mb-3"></div>
+        <button class="btn btn-outline-success w-100" onclick="mostrarModalCategoria()">➕ Agregar categoría</button>
+        
+        <div id="listaCategoriasBD" class="list-group mb-3 mt-3"></div>
+        
+        <!-- Modal para agregar/editar categoría -->
+        <div class="modal fade" id="modalNuevaCategoria" tabindex="-1" aria-labelledby="modalNuevaCategoriaLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="modalNuevaCategoriaLabel">➕ Nueva Categoría</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label">Emoticón:</label>
+                        <input type="text" class="form-control mb-2" id="nuevoEmoticonoCategoria" placeholder="Ej: 🍔">
+                        <label class="form-label">Nombre de la categoría:</label>
+                        <input type="text" class="form-control mb-2" id="nuevoNombreCategoria" placeholder="Ej: Comida">
+                        <ul id="sugerenciasCategorias" style="display: none; list-style: none; padding: 0; border: 1px solid #ccc; max-height: 150px; overflow-y: auto;"></ul>
+                        <label class="form-label">Palabras clave:</label>
+                        <input type="text" class="form-control mb-2" id="nuevasPalabrasCategoria" placeholder="Escribe o busca..." oninput="filtrarComercios()">
+                        <ul id="sugerenciasComercios" style="display: none; list-style: none; padding: 0; border: 1px solid #ccc; max-height: 150px; overflow-y: auto;"></ul>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button class="btn btn-primary" onclick="guardarNuevaCategoria()">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sección: Personalizacion -->
+    <h5 class="mb-2 mt-4">🌓 Personalizacion</h5>
+    <div class="card shadow-sm p-4 mb-4">
+        <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="modoOscuro" onchange="cambiarModoOscuro()">
+        <label class="form-check-label" for="modoOscuro">Activar modo oscuro</label>
+        </div>
+    </div>
+
+    <div id="mensajeCuenta" class="alert alert-success text-center" style="display:none;">✅ Cambios guardados correctamente</div>
+</div>
+
+<script>
+let correosRegistrados = [];
+let categoriasUsuario = [];
+
+function agregarCorreo() {
+  const correoInput = document.getElementById("nuevoCorreo");
+  const bancoInput = document.getElementById("nuevoBanco");
+  const proveedor = correoInput.value.trim();
+  const banco = bancoInput.value.trim();
+ 
+  if (!proveedor || !banco) {
+    alert("⚠️ Debes seleccionar un proveedor de correo y un banco.");
+    return;
+  }
+ 
+  fetch('/guardar_configuracion_correo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ proveedor, banco })
+  })
+    .then(response => response.json())
+    .then(data => {
+      mostrarMensaje(data.mensaje || "✅ Configuración guardada.");
+      // Mostrar la configuración guardada visualmente
+      correosRegistrados = [{ correo: proveedor, banco }];
+      actualizarListaCorreos();
+      correoInput.value = "";
+      bancoInput.value = "";
+    })
+    .catch(error => {
+      console.error("❌ Error al guardar configuración:", error);
+      alert("❌ No se pudo guardar la configuración.");
+    });
+}
+
+function eliminarCorreo(index) {
+  correosRegistrados.splice(index, 1);
+  actualizarListaCorreos();
+}
+
+function actualizarListaCorreos() {
+  const lista = document.getElementById("listaCorreos");
+  lista.innerHTML = "";
+
+  correosRegistrados.forEach((item, index) => {
+    const li = document.createElement("li");
+    li.className = "list-group-item d-flex justify-content-between align-items-center";
+    let nombreBanco = "";
+    if (item.banco === "popular") nombreBanco = "Banco Popular";
+    else if (item.banco === "reservas") nombreBanco = "Banreservas";
+    else if (item.banco === "bhd") nombreBanco = "BHD";
+    else nombreBanco = item.banco;
+
+    let iconoCorreo = "";
+    if (item.correo === "gmail") iconoCorreo = "📧 Gmail";
+    else if (item.correo === "outlook") iconoCorreo = "📬 Outlook";
+    else if (item.correo === "yahoo") iconoCorreo = "📨 Yahoo";
+    else iconoCorreo = item.correo;
+
+    li.innerHTML = `
+    <div class="d-flex justify-content-between align-items-center w-100">
+      <div><strong>${iconoCorreo}</strong> - ${nombreBanco}</div>
+      <button class="btn btn-sm btn-outline-danger px-2 py-1 ms-auto" style="font-size: 0.9rem; width: 40px; height: 40px;" onclick="eliminarCorreo(${index})">🗑️</button>
+    </div>
+  `;
+    lista.appendChild(li);
+  });
+}
+
+function cambiarModoOscuro() {
+    const modoOscuro = document.getElementById("modoOscuro").checked;
+
+    if (modoOscuro) {
+        document.body.classList.add('dark-mode');
+        localStorage.setItem("modo_oscuro", "true");
+    } else {
+        document.body.classList.remove('dark-mode');
+        localStorage.setItem("modo_oscuro", "false");
+    }
+
+    const modales = document.querySelectorAll('.modal-content');
+    modales.forEach(modal => {
+        modal.classList.toggle('dark-mode', modoOscuro);
+    });
+
+    // (Opcional) Si quieres guardar en tu backend también:
+    fetch('/guardar_configuracion', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({modo_oscuro: modoOscuro})
+    });
+}
+
+function mostrarModalCategoria() {
+  const modal = new bootstrap.Modal(document.getElementById('modalNuevaCategoria'));
+  modal.show();
+}
+
+function guardarNuevaCategoria() {
+  const emoticono = document.getElementById("nuevoEmoticonoCategoria").value.trim();
+  const nombre = document.getElementById("nuevoNombreCategoria").value.trim();
+  const palabras = document.getElementById("nuevasPalabrasCategoria").value.trim();
+
+  if (!nombre || !palabras) {
+    alert("⚠️ Debes ingresar un nombre y al menos una palabra clave.");
+    return;
+  }
+
+  categoriasUsuario.push({ emoticono, nombre, palabras });
+  actualizarListaCategorias();
+
+  document.getElementById("nuevoEmoticonoCategoria").value = "";
+  document.getElementById("nuevoNombreCategoria").value = "";
+  document.getElementById("nuevasPalabrasCategoria").value = "";
+
+  const modal = bootstrap.Modal.getInstance(document.getElementById('modalNuevaCategoria'));
+  modal.hide();
+}
+
+function eliminarCategoria(index) {
+  categoriasUsuario.splice(index, 1);
+  actualizarListaCategorias();
+}
+
+function actualizarListaCategorias() {
+  const lista = document.getElementById("listaCategoriasDinamica");
+  lista.innerHTML = "";
+
+  categoriasUsuario.forEach((cat, index) => {
+    const li = document.createElement("li");
+    li.className = "list-group-item d-flex justify-content-between align-items-start";
+    li.innerHTML = `
+      <div class="ms-2 me-auto">
+        <div class="fw-bold">${cat.emoticono || "📁"} ${cat.nombre}</div>
+        <small>🔑 ${cat.palabras}</small>
+      </div>
+      <button class="btn btn-sm btn-danger px-2 py-1" style="font-size: 0.85rem;" onclick="eliminarCategoria(${index})">🗑️</button>
+    `;
+    lista.appendChild(li);
+  });
+}
+</script>
+    <!-- Modal: Perfil de Usuario -->
+    <div class="modal fade" id="modalPerfil" tabindex="-1" aria-labelledby="modalPerfilLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalPerfilLabel">👤 Mi Perfil</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <label for="nombrePerfil" class="form-label">Nombre:</label>
+            <input type="text" class="form-control mb-2" id="nombrePerfil" placeholder="Ej. Juan">
+ 
+            <label for="apellidoPerfil" class="form-label">Apellido:</label>
+            <input type="text" class="form-control mb-2" id="apellidoPerfil" placeholder="Ej. Pérez">
+ 
+            <label for="correoPerfil" class="form-label">Correo Electrónico:</label>
+            <input type="email" class="form-control mb-2" id="correoPerfil" placeholder="Ej. juan@email.com">
+ 
+            <label for="contrasenaPerfil" class="form-label">Contraseña:</label>
+            <input type="password" class="form-control mb-2" id="contrasenaPerfil" placeholder="********">
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarPerfil()">Guardar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <script>
+      function guardarPerfil() {
+        const nombre = document.getElementById("nombrePerfil").value.trim();
+        const apellido = document.getElementById("apellidoPerfil").value.trim();
+        const correo = document.getElementById("correoPerfil").value.trim();
+        const contrasena = document.getElementById("contrasenaPerfil").value.trim();
+
+        if (!nombre || !apellido || !correo || !contrasena) {
+          alert("⚠️ Debes completar todos los campos.");
+          return;
+        }
+
+        // Aquí eventualmente se enviarán los datos a la base de datos
+        alert("✅ Perfil guardado correctamente");
+        const modal = bootstrap.Modal.getInstance(document.getElementById('modalPerfil'));
+        modal.hide();
+      }
+    </script>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        // Obtener y mostrar configuración guardada al cargar la página
+        fetch('/obtener_configuracion_correo')
+          .then(response => response.json())
+          .then(data => {
+            if (data.proveedor && data.banco) {
+              correosRegistrados = [{ correo: data.proveedor, banco: data.banco }];
+              actualizarListaCorreos();
+            }
+          })
+          .catch(error => console.error("❌ Error al cargar configuración guardada:", error));
+      });
+
+      function mostrarMensaje(msg) {
+        const mensaje = document.getElementById("mensajeCuenta");
+        mensaje.innerText = msg;
+        mensaje.style.display = "block";
+        setTimeout(() => { mensaje.style.display = "none"; }, 3000);
+      }
+    </script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    fetch('/obtener_categorias')
+        .then(response => response.json())
+        .then(categorias => {
+            const listaCategoriasBD = document.getElementById("listaCategoriasBD");
+            listaCategoriasBD.innerHTML = "";
+
+            if (categorias.length > 0) {
+                categorias.forEach(cat => {
+                    console.log("🔍 Categoría cargada:", cat); 
+                    const item = document.createElement("div");
+                    item.className = "list-group-item list-group-item-action";
+                    item.innerHTML = `
+                      <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                          <span class="me-2">${cat.emoticono ? cat.emoticono : ''}</span>${cat.nombre}
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger px-2 py-1 ms-auto" style="font-size: 0.9rem; width: 40px; height: 40px;" onclick="eliminarCategoriaBD(${cat.id})">🗑️</button>
+                      </div>`;
+                    item.style.cursor = 'pointer';
+                    item.onclick = function() {
+                    //document.getElementById("modalCategoriaTitulo").textContent = `📁 ${cat.nombre}`;
+                    const tituloModal = document.getElementById("modalCategoriaTitulo");
+                    tituloModal.textContent = `${cat.emoticono ? cat.emoticono + ' ' : ''}${cat.nombre}`;
+                    tituloModal.setAttribute("data-nombre-categoria", cat.nombre);
+                        const palabrasHTMLSoloVisual = cat.palabras_clave
+                            .split(',')
+                            .map(palabra => `<span class="badge bg-light text-dark me-1 mb-1 d-inline-flex align-items-center px-2 py-1">${palabra}</span>`)
+                            .join(' ');
+                        document.getElementById("modalCategoriaContenido").innerHTML = `<strong>🔑 Palabras clave:</strong><br>${palabrasHTMLSoloVisual}`;
+                        new bootstrap.Modal(document.getElementById('modalDetalleCategoria')).show();
+                    };
+                    listaCategoriasBD.appendChild(item);
+                });
+            } else {
+                listaCategoriasBD.innerHTML = '<div class="alert alert-info">ℹ️ No hay categorías registradas aún.</div>';
+            }
+        })
+        .catch(error => console.error("❌ Error cargando categorías:", error));
+});
+document.addEventListener("click", function (event) {
+    const input = document.getElementById("nuevasPalabrasCategoria");
+    const lista = document.getElementById("sugerenciasComercios");
+
+    if (!input.contains(event.target) && !lista.contains(event.target)) {
+        lista.style.display = "none";
+    }
+});
+</script>
+<!-- Modal para mostrar detalles de categoría -->
+<div class="modal fade" id="modalDetalleCategoria" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 id="modalCategoriaTitulo" class="modal-title"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="modalCategoriaContenido"></div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-primary w-100" onclick="mostrarEditorPalabras()">✏️ Editar palabras clave</button>
+            </div>
+            <div id="editorPalabrasClave" style="display:none;" class="p-3">
+                <div class="input-group mb-2">
+                    <input type="text" class="form-control" id="inputBuscarTransaccion" placeholder="Buscar transacciones sin categoría...">
+                    <button class="btn btn-outline-success btn-sm" type="button" onclick="agregarPalabraManual()">➕</button>
+                </div>
+                    <ul id="listaSugerenciasTransacciones" class="list-group" style="max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+let transaccionesSinCategoria = [];
+
+function mostrarEditorPalabras() {
+    const editor = document.getElementById("editorPalabrasClave");
+    const contenido = document.getElementById("modalCategoriaContenido");
+    const mostrandoEditor = editor.style.display === "block";
+    if (mostrandoEditor) {
+        editor.style.display = "none";
+    } else {
+        editor.style.display = "block";
+        setTimeout(() => {
+            actualizarContenidoModalCategoria(
+                document.getElementById("modalCategoriaTitulo").getAttribute("data-nombre-categoria")
+            );
+        }, 50);
+    }
+ 
+    // 🔄 Mostrar u ocultar los botones de eliminar (❌)
+    actualizarContenidoModalCategoria(
+        //document.getElementById("modalCategoriaTitulo").textContent.replace('📁 ', '')
+        document.getElementById("modalCategoriaTitulo").getAttribute("data-nombre-categoria")
+    );
+ 
+    if (!mostrandoEditor) {
+        // Oculta sugerencias hasta que el usuario haga clic en el campo
+        document.getElementById("listaSugerenciasTransacciones").innerHTML = "";
+        // Cargar transacciones sin categoría
+        fetch('/comercios_sin_categoria')
+            .then(response => response.json())
+            .then(data => {
+                transaccionesSinCategoria = data;
+            })
+            .catch(error => console.error("❌ Error cargando transacciones sin categoría:", error));
+    }
+}
+
+document.getElementById("inputBuscarTransaccion").addEventListener("focus", mostrarTodasSugerencias);
+document.getElementById("inputBuscarTransaccion").addEventListener("input", filtrarSugerencias);
+
+function mostrarTodasSugerencias() {
+    mostrarSugerencias("");
+}
+
+function filtrarSugerencias() {
+    const input = document.getElementById("inputBuscarTransaccion").value.toLowerCase();
+    mostrarSugerencias(input);
+}
+
+function mostrarSugerencias(filtro) {
+    const listaSugerencias = document.getElementById("listaSugerenciasTransacciones");
+    listaSugerencias.innerHTML = "";
+
+    const filtrados = transaccionesSinCategoria.filter(comercio => comercio.toLowerCase().includes(filtro));
+
+    filtrados.forEach(comercio => {
+        const item = document.createElement("li");
+        item.className = "list-group-item";
+        item.textContent = comercio;
+        item.style.opacity = 0;
+        listaSugerencias.appendChild(item);
+
+        // Aplicar animación de aparición
+        setTimeout(() => {
+            item.style.transition = "opacity 0.3s ease-in";
+            item.style.opacity = 1;
+        }, 10);
+    });
+
+    // Asegurar visibilidad al activar sugerencias
+    if (filtrados.length > 0) {
+        listaSugerencias.style.display = "block";
+    } else {
+        listaSugerencias.style.display = "none";
+    }
+}
+
+function agregarPalabraManual() {
+    const input = document.getElementById("inputBuscarTransaccion");
+    const nuevaPalabra = input.value.trim();
+
+    if (!nuevaPalabra) {
+        alert("⚠️ Debes escribir una palabra clave.");
+        return;
+    }
+
+    agregarPalabraClave(nuevaPalabra);
+    input.value = "";
+}
+
+function agregarPalabraClave(comercio) {
+    const categoriaActual = document.getElementById("modalCategoriaTitulo").getAttribute("data-nombre-categoria");
+    
+    fetch('/obtener_categorias')
+        .then(response => response.json())
+        .then(categorias => {
+            const categoria = categorias.find(cat => cat.nombre === categoriaActual);
+            if (!categoria) {
+                alert("❌ No se encontró la categoría en la base de datos.");
+                return;
+            }
+ 
+            const idCategoria = categoria.id;
+            const nuevasPalabras = categoria.palabras_clave ? categoria.palabras_clave + ',' + comercio : comercio;
+ 
+            fetch('/actualizar_categoria', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    id: idCategoria,
+                    tipo: 'palabras',
+                    valor: nuevasPalabras
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert(data.mensaje || "✅ Palabra clave agregada correctamente.");
+                actualizarContenidoModalCategoria(categoriaActual);
+                document.getElementById("editorPalabrasClave").style.display = "block";
+                document.getElementById("inputBuscarTransaccion").focus();
+                // 🔄 Eliminar el comercio de la lista local y actualizar visualmente
+                transaccionesSinCategoria = transaccionesSinCategoria.filter(c => c !== comercio);
+                fetch('/comercios_sin_categoria')
+                    .then(response => response.json())
+                    .then(data => {
+                        transaccionesSinCategoria = data;
+                        mostrarSugerencias(document.getElementById("inputBuscarTransaccion").value.toLowerCase());
+                    })
+                    .catch(error => console.error("❌ Error al refrescar transacciones sin categoría:", error));
+            })
+            .catch(error => {
+                console.error("❌ Error al agregar palabra clave:", error);
+                mostrarMensaje("❌ Error al conectar con el servidor.");
+            });
+        })
+        .catch(error => {
+            console.error("❌ Error al obtener categorías:", error);
+            alert("❌ No se pudieron obtener las categorías.");
+        });
+}
+</script>
+    <script>
+    function eliminarPalabraClave(idCategoria, palabra) {
+        if (!confirm(`¿Seguro que deseas eliminar la palabra clave "${palabra}"?`)) return;
+
+        fetch('/eliminar_palabra_clave', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ id: idCategoria, palabra: palabra })
+        })
+        .then(response => response.json())
+        .then(data => {
+            mostrarMensaje(data.mensaje || "✅ Palabra clave eliminada correctamente.");
+            actualizarContenidoModalCategoria(document.getElementById("modalCategoriaTitulo").getAttribute("data-nombre-categoria"));
+            // Actualizar sugerencias de comercios
+            fetch('/comercios_sin_categoria')
+                .then(response => response.json())
+                .then(data => {
+                    transaccionesSinCategoria = data;
+                    mostrarSugerencias(document.getElementById("inputBuscarTransaccion").value.toLowerCase());
+                });
+        })
+        .catch(error => {
+            console.error("❌ Error al eliminar palabra clave:", error);
+            mostrarMensaje("❌ Error al conectar con el servidor.");
+        });
+    }
+    function actualizarContenidoModalCategoria(nombreCategoria) {
+    fetch('/obtener_categorias')
+        .then(response => response.json())
+        .then(categorias => {
+            const categoria = categorias.find(cat => cat.nombre === nombreCategoria);
+            if (categoria) {
+                const mostrarX = document.getElementById("editorPalabrasClave").style.display === "block";
+                console.log("🔄 Estado mostrarX:", mostrarX);
+                const palabrasHTML = categoria.palabras_clave
+                    .split(',')
+                    .map(palabra => {
+                        const botonEliminar = `<button class="btn btn-sm btn-link text-danger ms-1 p-0 eliminar-btn" onclick="eliminarPalabraClave('${categoria.id}', '${palabra}')" style="font-size: 0.85rem; ${mostrarX ? '' : 'display:none;'}">❌</button>`;
+                        return `<span class="badge bg-light text-dark me-1 mb-1 d-inline-flex align-items-center px-2 py-1">${palabra}${botonEliminar}</span>`;
+                    })
+                    .join(' ');
+                document.getElementById("modalCategoriaContenido").innerHTML = `<strong>🔑 Palabras clave:</strong><br>${palabrasHTML}`;
+            }
+        })
+        .catch(error => console.error("❌ Error actualizando modal de categoría:", error));
+}
+    </script>
+
+<script>
+    let listaCategorias = [];
+    let listaComercios = [];
+    
+    document.addEventListener("DOMContentLoaded", function() {
+        fetch('/obtener_categorias')
+            .then(response => response.json())
+            .then(data => {
+                if (Array.isArray(data)) {
+                    listaCategorias = data.map(cat => ({
+                        id: cat.id, 
+                        nombre: cat.nombre, 
+                        palabras_clave: cat.palabras_clave || ""
+                    }));
+                    console.log("📌 Categorías cargadas con ID:", listaCategorias);
+                } else {
+                    console.warn("⚠️ No hay categorías disponibles.");
+                }
+            })
+            .catch(error => console.error("❌ Error al obtener las categorías:", error));
+    
+        fetch('/comercios_sin_categoria')
+            .then(response => response.json())
+            .then(data => {
+                if (Array.isArray(data) && data.length > 0) {
+                    listaComercios = data;
+                    console.log("📌 Comercios sin categoría cargados:", listaComercios);
+                } else {
+                    console.warn("⚠️ No hay comercios sin categoría disponibles.");
+                }
+            })
+            .catch(error => console.error("❌ Error al obtener los comercios sin categoría:", error));
+    });
+
+    document.getElementById("modalNuevaCategoria").addEventListener("shown.bs.modal", function () {
+    fetch('/comercios_sin_categoria')
+        .then(response => response.json())
+        .then(data => {
+            if (Array.isArray(data) && data.length > 0) {
+                listaComercios = data;
+                console.log("📌 Comercios refrescados:", listaComercios);
+            }
+        })
+        .catch(error => console.error("❌ Error al refrescar comercios sin categoría:", error));
+    });
+    
+    document.getElementById("btnAgregarCategoria").addEventListener("click", function() {
+        const modal = new bootstrap.Modal(document.getElementById('modalNuevaCategoria'));
+        modal.show();
+    });
+    
+document.getElementById("nuevoNombreCategoria").addEventListener("input", function() {
+    let input = this.value.toLowerCase().trim();
+    let lista = document.getElementById("sugerenciasCategorias");
+    lista.innerHTML = "";
+
+    if (input.length === 0) {
+        lista.style.display = "none";
+        return;
+    }
+
+    let sugerencias = listaCategorias.filter(cat => cat.nombre.toLowerCase().includes(input));
+
+    sugerencias.forEach(cat => {
+        let item = document.createElement("li");
+        item.textContent = cat.nombre;
+        item.style.cursor = "pointer";
+        item.style.padding = "5px";
+        item.style.borderBottom = "1px solid #ddd";
+        item.onclick = function() {
+            document.getElementById("nuevoNombreCategoria").value = cat.nombre;
+            document.getElementById("nuevasPalabrasCategoria").value = "";
+            lista.style.display = "none";
+        };
+        lista.appendChild(item);
+    });
+
+    lista.style.display = sugerencias.length > 0 ? "block" : "none";
+});
+    
+    function guardarNuevaCategoria() {
+        let emoticono = document.getElementById("nuevoEmoticonoCategoria").value.trim();
+        let nombre = document.getElementById("nuevoNombreCategoria").value.trim();
+        let palabras = document.getElementById("nuevasPalabrasCategoria").value.trim();
+    
+        let categoriaExistente = listaCategorias.find(cat => cat.nombre.toLowerCase() === nombre.toLowerCase());
+    
+        if (!nombre || !palabras) {
+            alert("⚠️ Debes completar el nombre y la palabra clave.");
+            return;
+        }
+    
+        if (categoriaExistente) {
+            let id = categoriaExistente.id || null;
+            if (!id) {
+                alert("❌ Error interno: Categoría sin ID.");
+                return;
+            }
+    
+            let nuevasPalabras = categoriaExistente.palabras_clave
+                ? categoriaExistente.palabras_clave + ',' + palabras
+                : palabras;
+    
+            fetch('/actualizar_categoria', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id, tipo: 'palabras', valor: nuevasPalabras })
+            }).then(response => response.json())
+              .then(data => {
+                  alert(data.mensaje || "✅ Categoría actualizada correctamente.");
+                  location.reload();
+              });
+        } else {
+            fetch('/agregar_categoria', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ emoticono: emoticono || "", nombre: nombre, palabras: palabras })
+            }).then(response => response.json())
+              .then(data => {
+                  alert(data.mensaje || "✅ Categoría agregada correctamente.");
+                  location.reload();
+              });
+        }
+    }
+    
+    function filtrarComercios(mostrarTodos = false) {
+    let input = document.getElementById("nuevasPalabrasCategoria");
+    let filtro = input.value.toLowerCase().trim();
+    let lista = document.getElementById("sugerenciasComercios");
+    lista.innerHTML = "";
+
+    let sugerencias = mostrarTodos
+        ? listaComercios
+        : listaComercios.filter(comercio => comercio.toLowerCase().includes(filtro));
+
+    if (sugerencias.length === 0) {
+        lista.style.display = "none";
+        return;
+    }
+
+    sugerencias.forEach(comercio => {
+        let item = document.createElement("li");
+        item.textContent = comercio;
+        item.style.cursor = "pointer";
+        item.style.padding = "5px";
+        item.style.borderBottom = "1px solid #ddd";
+        item.onclick = function() {
+            input.value = comercio;
+            lista.style.display = "none";
+        };
+        lista.appendChild(item);
+    });
+
+    lista.style.display = "block";
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const modoOscuroGuardado = localStorage.getItem("modo_oscuro") === "true";
+    document.getElementById("modoOscuro").checked = modoOscuroGuardado;
+    if (modoOscuroGuardado) {
+        document.body.classList.add('dark-mode');
+        document.documentElement.classList.add('dark-mode');
+        const modales = document.querySelectorAll('.modal-content');
+        modales.forEach(modal => modal.classList.add('dark-mode'));
+    }
+        
+    const inputPalabras = document.getElementById("nuevasPalabrasCategoria");
+    const listaSugerencias = document.getElementById("sugerenciasComercios");
+
+    function mostrarSugerenciasSiEsNecesario() {
+        if (listaSugerencias.style.display !== "block") {
+            filtrarComercios(true);
+        }
+    }
+
+    inputPalabras.addEventListener("focus", mostrarSugerenciasSiEsNecesario);
+    inputPalabras.addEventListener("click", mostrarSugerenciasSiEsNecesario);
+
+    // Detectar clicks fuera del input y de la lista para ocultarla
+    document.addEventListener("click", function (event) {
+        const isClickInside = inputPalabras.contains(event.target) || listaSugerencias.contains(event.target);
+        if (!isClickInside) {
+            listaSugerencias.style.display = "none";
+        }
+    });
+
+    // También detectar cuando el modal se muestra para forzar el input a poder mostrar sugerencias
+    const modal = document.getElementById('modalNuevaCategoria');
+    modal.addEventListener('shown.bs.modal', () => {
+            // Mostrar sugerencias de inmediato
+        filtrarComercios(true);
+        // Forzar foco al input para que el usuario vea que puede escribir
+        setTimeout(() => {
+            inputPalabras.focus();
+        }, 100);
+    });
+});
+
+</script>
+
+<script>
+document.getElementById("nuevoNombreCategoria").addEventListener("input", function () {
+    const input = this.value.toLowerCase().trim();
+    const lista = document.getElementById("sugerenciasCategorias");
+    lista.innerHTML = "";
+
+    if (input.length === 0) {
+        lista.style.display = "none";
+        return;
+    }
+
+    const sugerencias = listaCategorias.filter(cat => cat.nombre.toLowerCase().includes(input));
+    sugerencias.forEach(cat => {
+        const item = document.createElement("li");
+        item.textContent = cat.nombre;
+        item.style.cursor = "pointer";
+        item.style.padding = "5px";
+        item.style.borderBottom = "1px solid #ddd";
+        item.onclick = function () {
+            document.getElementById("nuevoNombreCategoria").value = cat.nombre;
+            document.getElementById("nuevasPalabrasCategoria").value = "";
+            lista.style.display = "none";
+        };
+        lista.appendChild(item);
+    });
+
+    lista.style.display = sugerencias.length > 0 ? "block" : "none";
+});
+</script>
+    <script>
+    function eliminarCategoriaBD(idCategoria) {
+        if (confirm("¿Seguro que deseas eliminar esta categoría?")) {
+            fetch('/eliminar_categoria', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: idCategoria })
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert(data.mensaje || "✅ Categoría eliminada correctamente.");
+                location.reload();
+            })
+            .catch(error => {
+                console.error("❌ Error al eliminar la categoría:", error);
+                alert("❌ Error al eliminar la categoría.");
+            });
+        }
+    }
+    </script>
+    {% endblock %}

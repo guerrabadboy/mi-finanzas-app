@@ -1,0 +1,369 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h1 class="mb-3"><span class="badge bg-secondary">📊 Transacciones Categorizadas</span></h1>
+    <p class="text-left">Visualiza tus transacciones organizadas en categorias.</p>
+    <!-- Filtros -->
+    <div class="card p-3 mb-3">
+        <div class="row">
+            <div class="col-md-4">
+                <label for="fechaMin">Fecha Mínima:</label>
+                <input type="date" id="fechaMin" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label for="fechaMax">Fecha Máxima:</label>
+                <input type="date" id="fechaMax" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label for="filtroTarjeta">Tarjeta:</label>
+                <select id="filtroTarjeta" class="form-select">
+                    <option value="">Todas</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sección de estadísticas -->
+    <div class="mt-4 text-center">
+        <h3>📈 Estadísticas de Gasto por Categorias</h3>
+        <canvas id="graficoCategorias"></canvas>
+
+        <!-- Leyenda personalizada -->
+        <div id="leyendaGrafico" class="mt-3"></div> 
+    </div>
+
+    <div class="mt-4">
+        <h3>🏷️ Categorias</h3>
+    </div>
+    <!-- Contenedor de tarjetas de categorías -->
+    <div id="categoriasContainer" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        {% for categoria in categorias %}
+        <div class="col">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        🏷️ {{ categoria.nombre }} 
+                    </h5>
+                    <p class="card-text">
+                        💰 Total: <strong>${{ "{:,.2f}".format(categoria.total) }}</strong><br>
+                        📊 Transacciones: <strong>{{ categoria.cantidad }}</strong>
+                    </p>
+                    <button class="btn btn-outline-primary btn-sm w-100" onclick="toggleTransacciones('{{ categoria.nombre }}')">
+                        🔍 Ver Detalles
+                    </button>
+                    <!-- Contenedor oculto para las transacciones -->
+                    <div id="transacciones-{{ categoria.nombre }}" class="transacciones-list mt-2" style="display: none;">
+                        <ul class="list-group">
+                            <li class="list-group-item text-center">Cargando...</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <style>
+        .leyenda-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 15px;
+            border-radius: 10px;
+            margin: 5px 0;
+            font-size: 14px;
+            font-weight: bold;
+            color: white;
+        }
+        .leyenda-text {
+            display: flex;
+            align-items: center;
+        }
+        .leyenda-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .leyenda-monto {
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+        }
+        .leyenda-monto::before {
+            content: "💰";
+            margin-right: 5px;
+        }
+    </style>
+</div>
+
+<!-- Incluir Chart.js para el gráfico -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    function generarColorAleatorio() {
+        let color;
+        do {
+            color = `#${Math.floor(Math.random()*16777215).toString(16)}`;
+        } while (color.length < 7); // Asegurar que sea un código de color válido
+        return color;
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+    const fechaMinGuardada = localStorage.getItem("tc_fecha_min");
+    const fechaMaxGuardada = localStorage.getItem("tc_fecha_max");
+    const tarjetaGuardada = localStorage.getItem("tc_tarjeta");
+
+    if (fechaMinGuardada) document.getElementById("fechaMin").value = fechaMinGuardada;
+    if (fechaMaxGuardada) document.getElementById("fechaMax").value = fechaMaxGuardada;
+    if (tarjetaGuardada) document.getElementById("filtroTarjeta").value = tarjetaGuardada;
+
+    cargarTarjetasDisponibles(document.getElementById("fechaMin").value, document.getElementById("fechaMax").value);
+    aplicarFiltros();  // 🔹 Aplicar los filtros al cargar usando localStorage
+        const categoriasData = JSON.parse('{{ categorias | tojson | safe }}');
+        
+        // Definir colores predefinidos y un objeto para asignar colores fijos
+        let colorAsignado = {};
+        let chartColors = [
+            "#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40"
+        ];
+
+        categoriasData.forEach((cat, index) => {
+            if (index < chartColors.length) {
+                colorAsignado[cat.nombre] = chartColors[index];
+            } else {
+                if (!colorAsignado[cat.nombre]) {
+                    colorAsignado[cat.nombre] = generarColorAleatorio();
+                }
+            }
+        });
+
+        const nombresCategorias = categoriasData.map(cat => cat.nombre);
+        const montosCategorias = categoriasData.map(cat => parseFloat(cat.total));
+
+        // Configurar y generar el gráfico circular
+        const ctx = document.getElementById("graficoCategorias").getContext("2d");
+        window.chart = new Chart(ctx, {
+            type: "pie",
+            data: {
+                labels: nombresCategorias,
+                datasets: [{
+                    label: "Gasto por Categoría",
+                    data: montosCategorias,
+                    backgroundColor: nombresCategorias.map(nombre => colorAsignado[nombre]),
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: "bottom"
+                    }
+                }
+            }
+        });
+
+        // Actualizar leyenda
+        actualizarLeyenda(nombresCategorias, montosCategorias, colorAsignado);
+
+    document.getElementById("fechaMin").addEventListener("change", function() {
+        localStorage.setItem("tc_fecha_min", this.value);
+        aplicarFiltros();
+        cargarTarjetasDisponibles(document.getElementById("fechaMin").value, document.getElementById("fechaMax").value);
+    });
+    document.getElementById("fechaMax").addEventListener("change", function() {
+        localStorage.setItem("tc_fecha_max", this.value);
+        aplicarFiltros();
+        cargarTarjetasDisponibles(document.getElementById("fechaMin").value, document.getElementById("fechaMax").value);
+    });
+    document.getElementById("filtroTarjeta").addEventListener("change", function () {
+        localStorage.setItem("tc_tarjeta", this.value);
+        aplicarFiltros();
+    });
+
+});
+
+    function cargarTarjetasDisponibles(fechaMin = "", fechaMax = "") {
+        console.log("🔍 Cargando tarjetas disponibles...");
+
+        let url = "/tarjetas";
+        if (fechaMin && fechaMax) {
+            url += `?fecha_min=${fechaMin}&fecha_max=${fechaMax}`;
+        }
+
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                console.log("✅ Tarjetas obtenidas:", data);
+                let filtroTarjeta = document.getElementById("filtroTarjeta");
+                let tarjetaGuardada = localStorage.getItem("tc_tarjeta");
+                filtroTarjeta.innerHTML = `<option value="">Todas</option>`; // Opción "Todas"
+
+                data.forEach(tarjeta => {
+                    const selected = tarjeta === tarjetaGuardada ? "selected" : "";
+                    filtroTarjeta.innerHTML += `<option value="${tarjeta}" ${selected}>${tarjeta}</option>`;
+                });
+
+                if (tarjetaGuardada) {
+                    filtroTarjeta.value = tarjetaGuardada;
+                }
+
+                console.log("🎯 Tarjetas filtradas correctamente.");
+            })
+            .catch(error => console.error("❌ Error al cargar tarjetas:", error));
+    }
+
+    function aplicarFiltros() {
+        let fechaMin = document.getElementById("fechaMin").value;
+        let fechaMax = document.getElementById("fechaMax").value;
+        let tarjeta = document.getElementById("filtroTarjeta").value;
+
+        let url = `/transacciones_categorizadas?fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${encodeURIComponent(tarjeta)}&json=true`;
+
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                console.log("✅ Datos filtrados recibidos:", data);
+                actualizarInterfaz(data);
+            })
+            .catch(error => console.error("❌ Error al aplicar filtros:", error));
+    }
+
+    function convertirFecha(fecha) {
+        if (!fecha) return "";
+        let partes = fecha.split("-");
+        if (partes.length === 3) {
+            return `${partes[0]}-${partes[1].padStart(2, '0')}-${partes[2].padStart(2, '0')}`; // Asegurar que esté en formato YYYY-MM-DD
+        }
+        return fecha;
+    }
+
+    function actualizarInterfaz(categorias) {
+        let categoriasContainer = document.getElementById("categoriasContainer");
+        categoriasContainer.innerHTML = "";
+
+        let nombresCategorias = [];
+        let montosCategorias = [];
+        let colorAsignado = {};
+
+        let chartColors = ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40"];
+
+        categorias.forEach((cat, index) => {
+            nombresCategorias.push(cat.nombre);
+            montosCategorias.push(parseFloat(cat.total));
+
+            if (!colorAsignado[cat.nombre]) {
+                colorAsignado[cat.nombre] = chartColors[index % chartColors.length]; // Usar colores predefinidos en bucle
+            }
+
+            categoriasContainer.innerHTML += `
+                <div class="col">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title">🏷️ ${cat.nombre}</h5>
+                            <p class="card-text">
+                                💰 Total: <strong>$${parseFloat(cat.total).toLocaleString()}</strong><br>
+                                📊 Transacciones: <strong>${cat.cantidad}</strong>
+                            </p>
+                            <button class="btn btn-outline-primary btn-sm w-100" onclick="toggleTransacciones('${cat.nombre}')">
+                                🔍 Ver Detalles
+                            </button>
+                            <div id="transacciones-${cat.nombre}" class="transacciones-list mt-2" style="display: none;">
+                                <ul class="list-group">
+                                    <li class="list-group-item text-center">Cargando...</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        actualizarGrafico(nombresCategorias, montosCategorias, colorAsignado);
+        actualizarLeyenda(nombresCategorias, montosCategorias, colorAsignado);
+        
+    }
+
+    function actualizarGrafico(nombresCategorias, montosCategorias, colorAsignado) {
+        if (window.chart) {
+            window.chart.data.labels = nombresCategorias;
+            window.chart.data.datasets[0].data = montosCategorias;
+            window.chart.data.datasets[0].backgroundColor = nombresCategorias.map(nombre => colorAsignado[nombre]);
+            window.chart.update();
+        }
+    }
+
+    function actualizarLeyenda(nombresCategorias, montosCategorias, colorAsignado) {
+    const totalGasto = montosCategorias.reduce((acc, val) => acc + val, 0);
+    const leyendaContainer = document.getElementById("leyendaGrafico");
+    leyendaContainer.innerHTML = "";
+
+    // Crear un array de objetos para ordenar
+    let categoriasOrdenadas = nombresCategorias.map((nombre, index) => ({
+        nombre: nombre,
+        monto: montosCategorias[index],
+        porcentaje: ((montosCategorias[index] / totalGasto) * 100).toFixed(1),
+        color: colorAsignado[nombre]
+    }));
+
+    // Ordenar de mayor a menor porcentaje
+    categoriasOrdenadas.sort((a, b) => b.monto - a.monto);
+
+    // Construir la leyenda con el orden correcto
+    categoriasOrdenadas.forEach(cat => {
+        leyendaContainer.innerHTML += `
+            <div class='leyenda-item' style='background-color:${cat.color}'>
+                <div class='leyenda-text'>
+                    <span class='leyenda-color' style='background-color:${cat.color}'></span>
+                    ${cat.porcentaje}% ${cat.nombre}
+                </div>
+                <span class="leyenda-monto">$${cat.monto.toLocaleString()}</span>
+            </div>`;
+    });
+    }
+
+    function toggleTransacciones(categoria) {
+        let container = document.getElementById(`transacciones-${categoria}`);
+        if (container.style.display === "none") {
+            container.style.display = "block";
+            cargarTransacciones(categoria, container);
+        } else {
+            container.style.display = "none";
+        }
+    }
+
+    function cargarTransacciones(categoria, container) {
+        let fechaMin = document.getElementById("fechaMin").value;
+        let fechaMax = document.getElementById("fechaMax").value;
+        let tarjeta = document.getElementById("filtroTarjeta").value;
+
+        let url = `/transacciones_por_categoria?categoria=${encodeURIComponent(categoria)}&fecha_min=${fechaMin}&fecha_max=${fechaMax}&tarjeta=${encodeURIComponent(tarjeta)}`;
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                let lista = container.querySelector("ul");
+                lista.innerHTML = "";
+                if (data.length === 0) {
+                    lista.innerHTML = "<li class='list-group-item text-center'>No hay transacciones</li>";
+                } else {
+                    data.forEach(transaccion => {
+                        let montoFormateado = Number(transaccion.monto).toLocaleString('es-DO', { style: 'currency', currency: 'DOP' });
+                        lista.innerHTML += `
+                            <li class="list-group-item">
+                                ${transaccion.fecha} - ${transaccion.comercio} - 💰 ${montoFormateado}
+                            </li>
+                        `;
+                    });
+                }
+            })
+            .catch(error => {
+                console.error("Error al cargar transacciones:", error);
+                container.innerHTML = "<p class='text-danger text-center'>Error al cargar datos</p>";
+            });
+    }
+</script>
+
+{% endblock %}

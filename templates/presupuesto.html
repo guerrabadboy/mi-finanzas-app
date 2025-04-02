@@ -1,0 +1,411 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h1 class="mb-3"><span class="badge bg-secondary">📊 Presupuesto Mensual</span></h1>
+    <p class="text-left">Crea tu presupuesto mensual y por categorias.</p>
+    <!-- Tarjetas de Resumen -->
+    <div class="row mt-3">
+        <div class="col-md-4">
+            <div class="card text-white bg-primary mb-3">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Presupuesto Total</h5>
+                    <p class="card-text fs-4">RD$ <span id="presupuesto-total">0.00</span></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-danger mb-3">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Gasto Actual</h5>
+                    <p class="card-text fs-4">RD$ <span id="gasto-actual">0.00</span></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-success mb-3">
+                <div class="card-body text-center">
+                    <h5 class="card-title">Saldo Disponible</h5>
+                    <p class="card-text fs-4">RD$ <span id="saldo-disponible">0.00</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulario para configurar presupuesto general -->
+    <div class="card mt-3">
+        <div class="card-body">
+            <h5 class="card-title text-center">📅 Establecer Presupuesto Mensual General</h5>
+            <form id="form-presupuesto">
+                <div class="mb-3">
+                    <label for="input-presupuesto" class="form-label">Ingrese el monto del presupuesto:</label>
+                    <input type="number" class="form-control" id="input-presupuesto" placeholder="Ej: 50000" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Guardar Presupuesto General</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Formulario para configurar presupuesto por categoría -->
+    <div class="card mt-3">
+        <div class="card-body">
+            <h5 class="card-title text-center">📂 Establecer Presupuesto por Categoría</h5>
+            <form id="form-presupuesto-categoria">
+                <div class="mb-3">
+                    <label for="select-categoria" class="form-label">Seleccione una categoría:</label>
+                    <select class="form-control" id="select-categoria">
+                        <!-- Opciones se llenarán dinámicamente -->
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="gasto-promedio-categoria" class="form-label">Gasto Promedio Mensual:</label>
+                    <input type="text" class="form-control" id="gasto-promedio-categoria" readonly placeholder="RD$ 0.00">
+                </div>
+                <div class="mb-3">
+                    <label for="input-presupuesto-categoria" class="form-label">Ingrese el monto del presupuesto:</label>
+                    <input type="number" class="form-control" id="input-presupuesto-categoria" placeholder="Ej: 10000" required>
+                </div>
+                <button type="submit" class="btn btn-success w-100">Guardar Presupuesto por Categoría</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de presupuestos por categoría -->
+    <div class="card mt-3">
+        <div class="card-body">
+            <h5 class="card-title text-center">📊 Presupuestos por Categoría</h5>
+            <ul id="lista-presupuestos" class="list-group">
+                <!-- Se llenará dinámicamente -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- Historial de presupuestos -->
+    <div class="card mt-3">
+        <div class="card-body">
+            <h5 class="card-title text-center">📅 Historial de Presupuestos</h5>
+            <label for="selector-mes-historial" class="form-label">Selecciona un mes:</label>
+            <select class="form-control mb-3" id="selector-mes-historial">
+                <!-- Opciones de meses se llenarán dinámicamente -->
+            </select>
+            <div id="historial-presupuestos" class="row">
+                <!-- Tarjetas de historial se llenarán dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Importar Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+function obtenerPresupuesto() {
+    let presupuestoGeneral = 0;
+    let gastoActual = 0;
+
+    fetch("/obtener_presupuesto")
+    .then(response => response.json())
+    .then(data => {
+        presupuestoGeneral = data.General || 0;
+        return fetch("/obtener_gasto_actual");  // Obtener el gasto real después del presupuesto
+    })
+    .then(response => response.json())
+    .then(data => {
+        gastoActual = data.gasto_actual;
+        let saldoDisponible = presupuestoGeneral - gastoActual;
+
+        document.getElementById("presupuesto-total").innerText = presupuestoGeneral.toLocaleString();
+        document.getElementById("gasto-actual").innerText = gastoActual.toLocaleString();
+        document.getElementById("saldo-disponible").innerText = saldoDisponible.toLocaleString();
+    })
+    .catch(error => console.error("Error al obtener datos del presupuesto o gasto:", error));
+}
+
+function actualizarListaPresupuestos() {
+    fetch("/obtener_presupuesto")
+    .then(response => response.json())
+    .then(dataPresupuesto => {
+        return fetch("/obtener_gasto_actual")
+        .then(response => response.json())
+        .then(dataGastos => {
+            console.log("📊 Datos de presupuesto recibidos:", dataPresupuesto);
+            console.log("💰 Datos de gasto recibidos:", dataGastos);
+
+            let listaPresupuestos = document.getElementById("lista-presupuestos");
+            listaPresupuestos.innerHTML = ""; // Limpiar la lista antes de actualizarla
+
+            let hayPresupuestos = false;
+
+            Object.keys(dataPresupuesto).forEach(categoria => {
+                if (categoria !== "General" && dataPresupuesto[categoria] !== undefined) {
+                    hayPresupuestos = true;
+                    let presupuesto = dataPresupuesto[categoria] || 0;
+
+                    let gasto = 0;
+                    if (dataGastos.gastos_por_categoria && dataGastos.gastos_por_categoria.hasOwnProperty(categoria)) {
+                        gasto = dataGastos.gastos_por_categoria[categoria];
+                    }
+
+                    console.log(`🔎 Categoría: ${categoria}, Presupuesto: ${presupuesto}, Gasto: ${gasto}`);
+
+                    let porcentajeGasto = presupuesto > 0 ? (gasto / presupuesto) * 100 : 0;
+                    let progresoColor = porcentajeGasto > 100 ? "bg-danger" : "bg-success";
+
+                    let barraProgreso = gasto > 0 
+                        ? `<div class="progress mt-2">
+                                <div class="progress-bar ${progresoColor}" role="progressbar" 
+                                    style="width: ${Math.min(porcentajeGasto, 100)}%;" 
+                                    aria-valuenow="${porcentajeGasto}" 
+                                    aria-valuemin="0" 
+                                    aria-valuemax="100">
+                                    RD$ ${gasto.toLocaleString()} gastados
+                                </div>
+                            </div>`
+                        : `<div class="progress mt-2">
+                                <div class="progress-bar bg-light text-dark" role="progressbar" 
+                                    style="width: 100%;" 
+                                    aria-valuenow="0" 
+                                    aria-valuemin="0" 
+                                    aria-valuemax="100">
+                                    Sin gasto registrado este mes
+                                </div>
+                            </div>`;
+
+                    let item = document.createElement("li");
+                    item.className = "list-group-item";
+                    item.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong>${categoria}</strong> 
+                            <span>RD$ ${presupuesto.toLocaleString()}</span>
+                            <button class="btn btn-sm btn-danger ms-2" onclick="eliminarPresupuestoCategoria('${categoria}')">🗑️</button>
+                        </div>
+                        ${barraProgreso}
+                    `;
+                    listaPresupuestos.appendChild(item);
+                }
+            });
+
+            if (!hayPresupuestos) {
+                listaPresupuestos.innerHTML = `<li class="list-group-item text-center">No hay presupuestos asignados por categoría.</li>`;
+            }
+        });
+    })
+    .catch(error => console.error("❌ Error al obtener presupuestos o gastos:", error));
+}
+
+function eliminarPresupuestoCategoria(categoria) {
+    if (confirm(`¿Seguro que quieres eliminar el presupuesto de la categoría "${categoria}"?`)) {
+        fetch("/eliminar_presupuesto_categoria", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ categoria: categoria })
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(data.mensaje);
+            actualizarListaPresupuestos();
+        })
+        .catch(error => console.error("Error al eliminar presupuesto:", error));
+    }
+}
+
+document.getElementById("form-presupuesto").addEventListener("submit", function(event) {
+    event.preventDefault();
+    let presupuesto = parseFloat(document.getElementById("input-presupuesto").value);
+    
+    if (!isNaN(presupuesto) && presupuesto > 0) {
+        fetch("/guardar_presupuesto", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ monto: presupuesto })
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(data.mensaje);
+            obtenerPresupuesto();
+        })
+        .catch(error => console.error("Error al guardar presupuesto:", error));
+    }
+});
+
+// Guardar presupuesto por categoría
+document.getElementById("form-presupuesto-categoria").addEventListener("submit", function(event) {
+    event.preventDefault();
+    let categoria = document.getElementById("select-categoria").value;
+    let presupuesto = parseFloat(document.getElementById("input-presupuesto-categoria").value);
+
+    console.log(`📤 Guardando presupuesto - Categoría: ${categoria}, Monto: ${presupuesto}`);
+
+    if (categoria && !isNaN(presupuesto) && presupuesto > 0) {
+        fetch("/guardar_presupuesto", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ categoria: categoria, monto: presupuesto })
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log("✅ Presupuesto guardado:", data);
+            alert(data.mensaje);
+            actualizarListaPresupuestos(); // Asegurar que la lista se actualiza después de guardar
+        })
+        .catch(error => console.error("❌ Error al guardar presupuesto por categoría:", error));
+    } else {
+        console.log("⚠️ Error: Datos inválidos al intentar guardar el presupuesto.");
+    }
+});
+
+function cargarCategorias() {
+    fetch("/obtener_categorias")
+    .then(response => response.json())
+    .then(data => {
+        let selectCategoria = document.getElementById("select-categoria");
+
+        selectCategoria.innerHTML = ""; // Limpiar opciones anteriores
+
+        data.forEach(categoria => {
+            let option = document.createElement("option");
+            option.value = categoria.nombre;
+            option.textContent = categoria.nombre;
+            selectCategoria.appendChild(option);
+        });
+    })
+    .catch(error => console.error("Error al obtener categorías:", error));
+}
+
+function obtenerGastoPromedio(categoria) {
+    if (!categoria) return;
+
+    fetch(`/obtener_gasto_promedio_categoria?categoria=${encodeURIComponent(categoria)}`)
+    .then(response => response.json())
+    .then(data => {
+        let gastoPromedioInput = document.getElementById("gasto-promedio-categoria");
+        
+        if (data.gasto_promedio !== undefined) {
+            gastoPromedioInput.value = `RD$ ${data.gasto_promedio.toLocaleString()}`;
+        } else {
+            gastoPromedioInput.value = "RD$ 0.00";
+        }
+    })
+    .catch(error => console.error("Error al obtener gasto promedio de la categoría:", error));
+}
+
+function formatearMes(mes) {
+    const mesesTexto = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+
+    let [anio, mesNumero] = mes.split("-");
+    let mesTexto = mesesTexto[parseInt(mesNumero, 10) - 1];
+
+    return `${mesTexto} ${anio}`;
+}
+
+function cargarHistorialPresupuestos() {
+    fetch("/historial_presupuestos")
+    .then(response => response.json())
+    .then(data => {
+        console.log("📅 Historial de presupuestos recibidos:", data);
+
+        let selectorMes = document.getElementById("selector-mes-historial");
+        let historialContainer = document.getElementById("historial-presupuestos");
+
+        selectorMes.innerHTML = ""; // Limpiar opciones anteriores
+        historialContainer.innerHTML = ""; // Limpiar historial anterior
+
+        let meses = Object.keys(data);
+        if (meses.length === 0) {
+            historialContainer.innerHTML = `<p class="text-center">No hay presupuestos anteriores registrados.</p>`;
+            return;
+        }
+
+        meses.forEach(mes => {
+            let option = document.createElement("option");
+            option.value = mes;
+            option.textContent = formatearMes(mes);
+            selectorMes.appendChild(option);
+        });
+
+        // Mostrar el historial del mes más reciente por defecto
+            mostrarPresupuestoMes(meses[0], data);
+        
+        selectorMes.addEventListener("change", function() {
+            mostrarPresupuestoMes(this.value, data);
+        });
+    })
+    .catch(error => console.error("❌ Error al obtener historial de presupuestos:", error));
+}
+
+function mostrarPresupuestoMes(mes, data) {
+    let historialContainer = document.getElementById("historial-presupuestos");
+    historialContainer.innerHTML = ""; // Limpiar historial anterior
+
+    let presupuesto = data[mes];
+    if (!presupuesto) return;
+
+    fetch("/obtener_gasto_actual")
+    .then(response => response.json())
+    .then(gastoData => {
+        let gastoTotal = gastoData.gasto_actual || 0;
+
+        let tarjeta = document.createElement("div");
+        tarjeta.className = "col-md-12";
+        tarjeta.innerHTML = `
+            <div class="card border-secondary mb-3">
+                <div class="card-header text-center fw-bold">📅 ${formatearMes(mes)}</div>
+                <div class="card-body">
+                    <h5 class="card-title text-center">Presupuesto Total: RD$ ${presupuesto.presupuesto_general.toLocaleString()}</h5>
+                    <p class="text-center">💰 Gasto Total: RD$ ${gastoTotal.toLocaleString()}</p>
+                    <h6>Presupuestos por Categoría:</h6>
+                    <ul class="list-group">
+                        ${Object.entries(presupuesto.categorias).map(([cat, monto]) => `
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span>${cat}</span>
+                                <span>RD$ ${monto.toLocaleString()}</span>
+                            </li>`).join("")}
+                    </ul>
+                    <button class="btn btn-primary w-100 mt-3" onclick="recuperarPresupuesto('${mes}')">🔄 Aplicar este presupuesto</button>
+                </div>
+            </div>
+        `;
+        historialContainer.appendChild(tarjeta);
+    })
+    .catch(error => console.error("❌ Error al obtener gasto total del mes:", error));
+}
+
+function calcularGastoMes(mes) {
+    // Simulación del gasto real basado en registros disponibles
+    return Math.floor(Math.random() * 100000); // Este valor debe reemplazarse con datos reales de la BD
+}
+
+function recuperarPresupuesto(mes) {
+    if (confirm(`¿Quieres aplicar el presupuesto de ${mes} al mes actual?`)) {
+        fetch("/recuperar_presupuesto", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mes: mes })
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(data.mensaje);
+            obtenerPresupuesto();
+            actualizarListaPresupuestos();
+        })
+        .catch(error => console.error("❌ Error al recuperar presupuesto:", error));
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    obtenerPresupuesto();
+    cargarCategorias();  // Llamar a la función para cargar las categorías
+    actualizarListaPresupuestos();  // Ahora la lista se actualizará automáticamente al cargar la página
+    cargarHistorialPresupuestos(); // Cargar historial automáticamente
+
+    document.getElementById("select-categoria").addEventListener("change", function() {
+        obtenerGastoPromedio(this.value);
+    });
+});
+</script>
+
+{% endblock %}

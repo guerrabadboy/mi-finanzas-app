@@ -1,0 +1,185 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        if (localStorage.getItem("modo_oscuro") === "true") {
+            document.body.classList.add("modo-oscuro");
+        }
+    });
+</script>
+<style>
+    body.modo-oscuro {
+        background-color: #121212;
+        color: #f0f0f0;
+    }
+
+    body.modo-oscuro .card {
+        background-color: #1e1e1e;
+        border-color: #333;
+    }
+
+    body.modo-oscuro .card-title,
+    body.modo-oscuro .card-text,
+    body.modo-oscuro .text-muted,
+    body.modo-oscuro .badge,
+    body.modo-oscuro .btn,
+    body.modo-oscuro strong,
+    body.modo-oscuro small {
+        color: #e0e0e0 !important;
+    }
+
+    body.modo-oscuro .btn-outline-secondary {
+        border-color: #888;
+        color: #ddd;
+    }
+
+    body.modo-oscuro .btn-outline-secondary:hover {
+        background-color: #333;
+        color: #fff;
+    }
+
+    body.modo-oscuro .progress {
+        background-color: #2c2c2c;
+    }
+
+    body.modo-oscuro .progress-bar.bg-success {
+        background-color: #4caf50 !important;
+    }
+
+    body.modo-oscuro .progress-bar.bg-warning {
+        background-color: #ff9800 !important;
+    }
+
+    body.modo-oscuro .progress-bar.bg-danger {
+        background-color: #f44336 !important;
+    }
+
+    body.modo-oscuro .progress-bar.bg-transparent {
+        background-color: transparent !important;
+    }
+</style>
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1><span class="badge bg-secondary">💳 Mis Tarjetas</span></h1>
+        <a href="/mi_cuenta" class="btn btn-outline-secondary rounded-circle" style="width: 45px; height: 45px;" title="Mi Cuenta">
+            👤
+        </a>
+    </div>
+    <p class="text-left">Visualiza un resumen de las transacciones de tus tarjetas.</p>
+    <div class="row">
+        {% for tarjeta in tarjetas %}
+        <div class="col-md-4 col-sm-6">
+            <div class="card mb-3 shadow">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        🏦 {{ tarjeta.tarjeta }} <span class="text-muted">•••• {{ tarjeta.ultimos_digitos }}</span>
+                    </h5>
+                    <p class="card-text">
+                        <strong>💰 Total Gastado:</strong> RD$ {{ "{:,.2f}".format(tarjeta.total_gastado) }}<br>
+                        <strong>🔄 Transacciones:</strong> {{ tarjeta.cantidad_transacciones }}
+                    </p>
+                    {% set digitos = tarjeta.ultimos_digitos if tarjeta.tarjeta != 'Efectivo' else '' %}
+                    <a href="#" class="btn btn-primary w-100" onclick="cargarTransacciones('{{ tarjeta.tarjeta }}', '{{ digitos }}'); return false;">
+                        📂 Ver Transacciones
+                    </a>
+
+                    {% if tarjeta.ultima_transaccion %}
+                    <div class="mt-2 text-muted small">
+                        <strong>📅 Última transacción:</strong><br>
+                        {{ tarjeta.ultima_transaccion.fecha }} - {{ tarjeta.ultima_transaccion.comercio }}
+                    </div>
+                    {% endif %}
+
+                    {% if tarjeta.gasto_actual is defined and tarjeta.gasto_anterior is defined %}
+                    <div class="mt-3">
+                        <small class="d-block">
+                            📊 <strong>Evolución del gasto:</strong>
+                            <span class="ms-1" style="cursor: pointer;" data-bs-toggle="tooltip" data-bs-placement="top" title="La barra muestra cuánto has gastado este mes comparado con el mes anterior.">ℹ️</span><br>
+                            <span class="text-muted">Este mes: RD$ {{ "{:,.2f}".format(tarjeta.gasto_actual) }} | Mes anterior: RD$ {{ "{:,.2f}".format(tarjeta.gasto_anterior) }}</span>
+                        </small>
+                        <div class="progress mt-1" style="height: 8px;">
+                            {% set porcentaje = (tarjeta.gasto_actual / tarjeta.gasto_anterior * 100) if tarjeta.gasto_anterior > 0 else (100 if tarjeta.gasto_actual > 0 else 0) %}
+                            {% set ancho = '{:.0f}'.format(porcentaje|default(0)) %}
+                            <div class="progress-bar {% if tarjeta.gasto_anterior == 0 %}bg-transparent{% elif porcentaje < 80 %}bg-success{% elif porcentaje < 110 %}bg-warning{% else %}bg-danger{% endif %}"
+                                 role="progressbar"
+                                 style="width: {% if tarjeta.gasto_anterior == 0 %}0{% else %}{{ ancho }}{% endif %}%"
+                                 aria-valuenow="{{ porcentaje|round(0, 'ceil') }}"
+                                 aria-valuemin="0"
+                                 aria-valuemax="100">
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %} 
+
+                    <!-- Contenedor donde se mostrarán las transacciones -->
+                    <div id="transacciones-{{ tarjeta.tarjeta }}" class="mt-3" style="display: none;"></div>
+
+                    <script>
+                    function cargarTransacciones(tarjeta, ultimosDigitos) {
+                        let contenedor = document.getElementById(`transacciones-${tarjeta}`);
+
+                        // Si ya está visible, lo oculta
+                        if (contenedor.style.display === "block") {
+                            contenedor.style.display = "none";
+                            return;
+                        }
+
+                        let url = `/ver_transacciones_tarjeta?tarjeta=${encodeURIComponent(tarjeta)}`;
+                        if (ultimosDigitos && ultimosDigitos !== "XXXX") {
+                            url += `&ultimos_digitos=${encodeURIComponent(ultimosDigitos)}`;
+                        }
+                        fetch(url)
+                            .then(response => response.json())
+                            .then(data => {
+                                contenedor.innerHTML = ""; // Limpiar contenido previo
+                                contenedor.style.display = "block"; // Mostrar el contenedor
+
+                                if (data.length === 0) {
+                                    contenedor.innerHTML = "<p class='text-center'>No hay transacciones registradas para esta tarjeta.</p>";
+                                    return;
+                                }
+
+                                data.forEach(transaccion => {
+                                    let card = document.createElement("div");
+                                    card.className = "d-flex align-items-center border rounded p-2 mb-1 shadow-sm";
+
+                                    let montoHTML = "";
+                                    if (transaccion.moneda.trim() === "RD$" || transaccion.moneda.trim().toLowerCase().includes("peso dominicano")) {
+                                        montoHTML = `💰 RD$ ${parseFloat(transaccion.monto_convertido).toLocaleString('es-DO', { minimumFractionDigits: 2 })}`;
+                                    } else {
+                                        montoHTML = `
+                                            <small class="text-muted">💵 ${transaccion.monto_original} (${transaccion.moneda})</small><br>
+                                            💰 RD$ ${parseFloat(transaccion.monto_convertido).toLocaleString('es-DO', { minimumFractionDigits: 2 })}
+                                        `;
+                                    }
+
+                                    card.innerHTML = `
+                                        <div class="flex-grow-1">
+                                            <strong>${transaccion.comercio}</strong><br>
+                                            <small class="text-muted">📅 ${transaccion.fecha}</small><br>
+                                            ${montoHTML}
+                                        </div>
+                                    `;
+                                    contenedor.appendChild(card);
+                                });
+                            })
+                            .catch(error => {
+                                console.error("Error al cargar transacciones:", error);
+                            });
+                    }
+
+                    document.addEventListener("DOMContentLoaded", function() {
+                        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+                        tooltipTriggerList.map(function (tooltipTriggerEl) {
+                            return new bootstrap.Tooltip(tooltipTriggerEl);
+                        });
+                    });
+                    </script>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

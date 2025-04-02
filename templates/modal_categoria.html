@@ -1,0 +1,162 @@
+<!-- Modal para agregar o modificar categoría -->
+<div class="modal fade" id="modalNuevaCategoria" tabindex="-1" aria-labelledby="modalNuevaCategoriaLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalNuevaCategoriaLabel">➕ Nueva Categoría</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">Emoticón:</label>
+        <input type="text" class="form-control mb-2" id="nuevoEmoticono" placeholder="Ej: 🍔">
+        <label class="form-label">Nombre de la categoría:</label>
+        <input type="text" class="form-control mb-2" id="nuevoNombre" placeholder="Ej: Comida">
+        <ul id="sugerenciasCategorias" style="display: none; list-style: none; padding: 0; border: 1px solid #ccc; max-height: 150px; overflow-y: auto;"></ul>
+        <label class="form-label">Palabras clave:</label>
+        <input type="text" class="form-control mb-2" id="nuevasPalabras" placeholder="Escribe y selecciona..." oninput="filtrarComercios()">
+        <ul id="sugerenciasComercios" style="display: none; list-style: none; padding: 0; border: 1px solid #ccc; max-height: 150px; overflow-y: auto;"></ul>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarNuevaCategoria()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let listaCategorias = [];
+let listaComercios = [];
+
+document.addEventListener("DOMContentLoaded", function() {
+  fetch('/obtener_categorias')
+    .then(response => response.json())
+    .then(data => {
+      listaCategorias = data.map(cat => ({
+        id: cat.id,
+        nombre: cat.nombre,
+        palabras_clave: cat.palabras_clave || ""
+      }));
+    });
+
+  fetch('/comercios_sin_categoria')
+    .then(response => response.json())
+    .then(data => {
+      listaComercios = data;
+    });
+
+  const inputNombre = document.getElementById("nuevoNombre");
+  inputNombre.addEventListener("input", function () {
+    const input = inputNombre.value.toLowerCase().trim();
+    const lista = document.getElementById("sugerenciasCategorias");
+    lista.innerHTML = "";
+
+    if (input.length === 0) {
+      lista.style.display = "none";
+      return;
+    }
+
+    const sugerencias = listaCategorias.filter(cat => cat.nombre.toLowerCase().includes(input));
+    sugerencias.forEach(cat => {
+      const item = document.createElement("li");
+      item.textContent = cat.nombre;
+      item.style.cursor = "pointer";
+      item.style.padding = "5px";
+      item.style.borderBottom = "1px solid #ddd";
+      item.onclick = function () {
+        inputNombre.value = cat.nombre;
+        document.getElementById("nuevasPalabras").value = "";
+        lista.style.display = "none";
+      };
+      lista.appendChild(item);
+    });
+
+    lista.style.display = sugerencias.length > 0 ? "block" : "none";
+  });
+
+  const inputPalabras = document.getElementById("nuevasPalabras");
+
+  inputPalabras.addEventListener("focus", function () {
+    filtrarComercios(true);
+  });
+
+  inputPalabras.addEventListener("blur", function () {
+    setTimeout(() => {
+      document.getElementById("sugerenciasComercios").style.display = "none";
+    }, 200);
+  });
+});
+
+function filtrarComercios(mostrarTodos = false) {
+  const input = document.getElementById("nuevasPalabras");
+  const filtro = input.value.toLowerCase().trim();
+  const lista = document.getElementById("sugerenciasComercios");
+  lista.innerHTML = "";
+
+  const sugerencias = listaComercios.filter(comercio =>
+    mostrarTodos || comercio.toLowerCase().includes(filtro)
+  );
+
+  if (sugerencias.length === 0) {
+    lista.style.display = "none";
+    return;
+  }
+
+  sugerencias.forEach(comercio => {
+    const item = document.createElement("li");
+    item.textContent = comercio;
+    item.style.cursor = "pointer";
+    item.style.padding = "5px";
+    item.style.borderBottom = "1px solid #ddd";
+    item.onclick = function () {
+      input.value = comercio;
+      lista.style.display = "none";
+    };
+    lista.appendChild(item);
+  });
+
+  lista.style.display = "block";
+}
+
+function guardarNuevaCategoria() {
+  const emoticono = document.getElementById("nuevoEmoticono").value.trim();
+  const nombre = document.getElementById("nuevoNombre").value.trim();
+  const palabras = document.getElementById("nuevasPalabras").value.trim();
+
+  if (!nombre || !palabras) {
+    alert("⚠️ Debes completar el nombre y las palabras clave.");
+    return;
+  }
+
+  const categoriaExistente = listaCategorias.find(cat => cat.nombre.toLowerCase() === nombre.toLowerCase());
+
+  if (categoriaExistente) {
+    const id = categoriaExistente.id;
+    const nuevasPalabras = categoriaExistente.palabras_clave
+      ? categoriaExistente.palabras_clave + ',' + palabras
+      : palabras;
+
+    fetch('/actualizar_categoria', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, tipo: 'palabras', valor: nuevasPalabras })
+    })
+      .then(response => response.json())
+      .then(data => {
+        alert(data.mensaje);
+        location.reload();
+      });
+  } else {
+    fetch('/agregar_categoria', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emoticono: emoticono, nombre: nombre, palabras: palabras })
+    })
+      .then(response => response.json())
+      .then(data => {
+        alert(data.mensaje);
+        location.reload();
+      });
+  }
+}
+</script>
