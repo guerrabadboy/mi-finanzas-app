@@ -320,7 +320,8 @@ def procesar_correos():
     cursor_transacciones = conn_transacciones.cursor()
 
     nuevos_registros = 0
-
+    usuario_id = int(os.environ.get('USUARIO_ID', 1))  # Valor por defecto: 1
+    
     for correo in correos:
         fecha, asunto, contenido = correo
         datos = extraer_datos(contenido, asunto)  # Ahora pasamos también el asunto
@@ -360,8 +361,8 @@ def procesar_correos():
                 if fecha_transaccion != "2000-01-01":
                     #print(f"✅ Insertando en la base de datos: {tarjeta}, {ultimos_digitos}, {monto}, {moneda}, {fecha_transaccion}, {comercio}")
                     cursor_transacciones.execute(
-                    "INSERT INTO transacciones (tarjeta, ultimos_digitos, monto, moneda, fecha_transaccion, comercio, categoria) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (tarjeta, ultimos_digitos, monto, moneda, fecha_transaccion, comercio, categoria)
+                    "INSERT INTO transacciones (tarjeta, ultimos_digitos, monto, moneda, fecha_transaccion, comercio, categoria, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (tarjeta, ultimos_digitos, monto, moneda, fecha_transaccion, comercio, categoria, usuario_id)
                 )
                 nuevos_registros += 1
 

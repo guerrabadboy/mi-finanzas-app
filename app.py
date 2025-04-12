@@ -25,15 +25,61 @@ app.secret_key = "clave_de_prueba_super_segura_123"
 def crear_tabla_presupuesto():
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
+    
+    # Verificar si ya existe la columna usuario_id
+    cursor.execute("PRAGMA table_info(presupuesto)")
+    columnas = [col[1] for col in cursor.fetchall()]
+    
+    if 'usuario_id' not in columnas:
+        print("🔄 Reemplazando tabla 'presupuesto' para agregar 'usuario_id'...")
+ 
+        # Renombrar tabla antigua
+        cursor.execute("ALTER TABLE presupuesto RENAME TO presupuesto_backup")
+ 
+        # Crear la nueva tabla con usuario_id
+        cursor.execute(''' 
+            CREATE TABLE IF NOT EXISTS presupuesto (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mes TEXT NOT NULL,
+                categoria TEXT DEFAULT 'General',
+                monto REAL NOT NULL,
+                usuario_id INTEGER DEFAULT 1,
+                UNIQUE(mes, categoria, usuario_id)
+            )
+        ''')
+ 
+        # Copiar datos de respaldo asumiendo usuario_id = 1 por defecto
+        cursor.execute('''
+            INSERT INTO presupuesto (mes, categoria, monto, usuario_id)
+            SELECT mes, categoria, monto, 1 FROM presupuesto_backup
+        ''')
+ 
+        # Eliminar la tabla de respaldo
+        cursor.execute("DROP TABLE presupuesto_backup")
+        #print("✅ Tabla 'presupuesto' actualizada con 'usuario_id' correctamente.")
+    else:
+        print("✅ Tabla 'presupuesto' ya incluye la columna 'usuario_id'.")
+ 
+    conn.commit()
+    conn.close()
+
+def crear_tabla_usuarios():
+    conn = sqlite3.connect('transacciones.db')
+    cursor = conn.cursor()
     cursor.execute(''' 
-        CREATE TABLE IF NOT EXISTS presupuesto (
+        CREATE TABLE IF NOT EXISTS usuarios (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            mes TEXT NOT NULL,
-            categoria TEXT DEFAULT 'General',
-            monto REAL NOT NULL,
-            UNIQUE(mes, categoria)
+            nombre TEXT NOT NULL,
+            correo TEXT NOT NULL UNIQUE,
+            contrasena TEXT NOT NULL
         )
     ''')
+    # Verificar si ya existe un usuario administrador
+    cursor.execute("SELECT COUNT(*) FROM usuarios WHERE correo = 'admin@finasm.art'")
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("INSERT INTO usuarios (nombre, correo, contrasena) VALUES (?, ?, ?)", 
+                       ('Admin', 'admin@finasm.art', 'admin'))
+        print("✅ Usuario administrador creado: admin@finasm.art / admin")
     conn.commit()
     conn.close()
 
@@ -48,6 +94,11 @@ def verificar_columna_oculta():
     if 'oculta' not in columnas:
         print("🔧 Agregando columna 'oculta' a la tabla transacciones...")
         cursor.execute("ALTER TABLE transacciones ADD COLUMN oculta INTEGER DEFAULT 0")
+        conn.commit()
+
+    if 'usuario_id' not in columnas:
+        print("🔧 Agregando columna 'usuario_id' a la tabla transacciones...")
+        cursor.execute("ALTER TABLE transacciones ADD COLUMN usuario_id INTEGER DEFAULT 1")
         conn.commit()
 
     conn.close()
@@ -73,6 +124,7 @@ def crear_tabla_configuracion_correo():
 crear_tabla_presupuesto()
 verificar_columna_oculta()
 crear_tabla_configuracion_correo()
+crear_tabla_usuarios()
 
 CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)  # Habilita CORS para permitir peticiones desde la PWA
 
@@ -97,9 +149,10 @@ def obtener_gasto_por_categorias():
             monto,
             COUNT(*) as cantidad_transacciones
         FROM transacciones 
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
     params = []
+    params.insert(0, session['usuario_id'])
 
     # Aplicar filtros adicionales
     if fecha_min:
@@ -140,10 +193,11 @@ def obtener_gasto_por_categorias():
     query_transacciones = """
         SELECT categoria, fecha_transaccion, comercio, monto, moneda
         FROM transacciones 
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
 
     params_transacciones = []
+    params_transacciones.insert(0, session['usuario_id'])
     if fecha_min:
         query_transacciones += " AND fecha_transaccion >= ?"
         params_transacciones.append(fecha_min)
@@ -201,7 +255,7 @@ def obtener_estadisticas(fecha_min=None, fecha_max=None, comercio=None, tarjeta=
     cursor = conn.cursor()
 
     # Total gastado por moneda
-    query = "SELECT moneda, monto FROM transacciones WHERE moneda != 'Desconocido' AND monto > 0 AND (oculta IS NULL OR oculta = 0)"
+    query = "SELECT moneda, monto FROM transacciones WHERE moneda != 'Desconocido' AND monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?"
     params = []
     if fecha_min:
         query += " AND fecha_transaccion >= ?"
@@ -216,7 +270,8 @@ def obtener_estadisticas(fecha_min=None, fecha_max=None, comercio=None, tarjeta=
         query += " AND tarjeta = ?"
         params.append(tarjeta)
     
-    cursor.execute(query, params)
+    params.insert(0, session['usuario_id'])
+    cursor.execute(query, tuple(params))
     transacciones = cursor.fetchall()
 
     total_por_moneda = {}
@@ -239,35 +294,47 @@ def obtener_estadisticas(fecha_min=None, fecha_max=None, comercio=None, tarjeta=
     total_por_moneda = {normalizar_texto(moneda): round(monto, 2) for moneda, monto in total_por_moneda.items()}
 
     # Transacciones por tarjeta
-    query = "SELECT tarjeta, COUNT(*) FROM transacciones WHERE tarjeta != 'Desconocido'"
+    query = "SELECT tarjeta, COUNT(*) FROM transacciones WHERE tarjeta != 'Desconocido' AND usuario_id = ?"
+    params = []
     if fecha_min:
         query += " AND fecha_transaccion >= ?"
+        params.append(fecha_min)
     if fecha_max:
         query += " AND fecha_transaccion <= ?"
+        params.append(fecha_max)
     if comercio:
         query += " AND comercio LIKE ?"
+        params.append(f"%{comercio}%")
     if tarjeta:
         query += " AND tarjeta = ?"
+        params.append(tarjeta)
     query += " GROUP BY tarjeta"
     
-    cursor.execute(query, params)
+    params.insert(0, session['usuario_id'])
+    cursor.execute(query, tuple(params))
     transacciones_por_tarjeta = {tarjeta: count for tarjeta, count in cursor.fetchall()}
     
     transacciones_por_tarjeta = {normalizar_texto(tarjeta): count for tarjeta, count in transacciones_por_tarjeta.items()}
 
     # Top 5 comercios con más transacciones
-    query = "SELECT comercio, COUNT(*) FROM transacciones WHERE comercio != 'Desconocido'"
+    query = "SELECT comercio, COUNT(*) FROM transacciones WHERE comercio != 'Desconocido' AND usuario_id = ?"
+    params = []
     if fecha_min:
         query += " AND fecha_transaccion >= ?"
+        params.append(fecha_min)
     if fecha_max:
         query += " AND fecha_transaccion <= ?"
+        params.append(fecha_max)
     if comercio:
         query += " AND comercio LIKE ?"
+        params.append(f"%{comercio}%")
     if tarjeta:
         query += " AND tarjeta = ?"
+        params.append(tarjeta)
     query += " GROUP BY comercio ORDER BY COUNT(*) DESC LIMIT 5"
     
-    cursor.execute(query, params)
+    params.insert(0, session['usuario_id'])
+    cursor.execute(query, tuple(params))
     top_comercios = cursor.fetchall()
 
     top_comercios = [(normalizar_texto(comercio), count) for comercio, count in top_comercios]
@@ -358,7 +425,7 @@ def obtener_tarjetas_completas():
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
     
-    cursor.execute("SELECT DISTINCT tarjeta FROM transacciones WHERE tarjeta != 'Desconocido' ORDER BY tarjeta ASC")
+    cursor.execute("SELECT DISTINCT tarjeta FROM transacciones WHERE tarjeta != 'Desconocido' AND usuario_id = ? ORDER BY tarjeta ASC", (session['usuario_id'],))
     tarjetas = [row[0] for row in cursor.fetchall()]
     
     conn.close()
@@ -382,7 +449,7 @@ def obtener_gasto_categoria():
                moneda, 
                monto
         FROM transacciones 
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
     params = []
 
@@ -405,7 +472,7 @@ def obtener_gasto_categoria():
         params.append(tarjeta)
 
     query += " ORDER BY mes ASC"
-
+    params.insert(0, session['usuario_id'])
     cursor.execute(query, tuple(params))
     datos = cursor.fetchall()
 
@@ -427,7 +494,7 @@ def obtener_gasto_categoria():
     query_transacciones = """
         SELECT fecha_transaccion, comercio, monto, moneda
         FROM transacciones
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
 
     params_transacciones = []
@@ -449,7 +516,7 @@ def obtener_gasto_categoria():
         params_transacciones.append(tarjeta)
 
     query_transacciones += " ORDER BY fecha_transaccion DESC"
-
+    params_transacciones.insert(0, session['usuario_id'])
     cursor.execute(query_transacciones, tuple(params_transacciones))
     transacciones = cursor.fetchall()
     conn.close()
@@ -484,9 +551,10 @@ def obtener_transacciones_por_categoria():
                    ELSE CAST(REPLACE(REPLACE(REPLACE(REPLACE(monto, 'RD', ''), '$', ''), ',', ''), ' ', '') AS REAL)
                END AS monto
         FROM transacciones
-        WHERE (categoria = ? OR (? = 'Sin Categoria' AND (categoria IS NULL OR categoria = ''))) AND (oculta IS NULL OR oculta = 0)
+        WHERE usuario_id = ? AND (categoria = ? OR (? = 'Sin Categoria' AND (categoria IS NULL OR categoria = ''))) AND (oculta IS NULL OR oculta = 0)
     """
     params = [categoria, categoria]
+    params.insert(0, session['usuario_id'])
 
     # Aplicar filtros adicionales
     if fecha_min:
@@ -577,10 +645,11 @@ def transacciones_categorizadas():
                ), 0), 
                COUNT(*) 
         FROM transacciones 
-        WHERE (categoria IS NULL OR categoria = '') AND (oculta IS NULL OR oculta = 0)
+        WHERE (categoria IS NULL OR categoria = '') AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
     
     params_sin_categoria = []
+    params_sin_categoria.insert(0, session['usuario_id'])
     
     if fecha_min:
         query_sin_categoria += " AND fecha_transaccion >= ?"
@@ -633,6 +702,7 @@ def obtener_transacciones():
         AND t.monto > 0
         AND t.moneda != 'Desconocido'
         AND t.comercio != 'Desconocido'
+        AND t.usuario_id = ?
     '''
     params = []
 
@@ -651,6 +721,7 @@ def obtener_transacciones():
 
     query += " ORDER BY fecha_transaccion DESC"
     
+    params.insert(0, session['usuario_id'])
     cursor.execute(query, tuple(params))  # 🔹 Manejo seguro de params
     transacciones = cursor.fetchall()
     conn.close()
@@ -713,6 +784,7 @@ def obtener_grafico_gastos():
                monto
         FROM transacciones 
         WHERE monto > 0 AND moneda != 'Desconocido' AND (oculta IS NULL OR oculta = 0)
+        AND usuario_id = ?
     '''
     params = []
 
@@ -729,6 +801,7 @@ def obtener_grafico_gastos():
         query += " AND tarjeta = ?"
         params.append(tarjeta)     
 
+    params.insert(0, session['usuario_id'])
     query += " ORDER BY mes ASC"
 
     cursor.execute(query, tuple(params))
@@ -774,9 +847,9 @@ def obtener_gastos_mensuales():
                moneda, 
                monto
         FROM transacciones 
-        WHERE monto > 0 AND moneda != 'Desconocido' AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND moneda != 'Desconocido' AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     '''
-    params = []
+    params = [session['usuario_id']]
 
     if fecha_min:
         query += " AND fecha_transaccion >= ?"
@@ -838,13 +911,14 @@ def gastos_extraordinarios():
                     END
                 ) AS total
         FROM transacciones
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
         """
         #GROUP BY mes
         #ORDER BY mes DESC
 
         #cursor.execute(query)
         params = []
+        params.insert(0, session['usuario_id'])
         if fecha_min:
             query += " AND fecha_transaccion >= ?"
             params.append(fecha_min)
@@ -928,29 +1002,41 @@ def obtener_transacciones_por_mes():
 
     return jsonify(resultado)    
 
+@app.route('/login_page')
+def pagina_login():
+    return render_template('login.html')
+
+@app.route('/registro_page')
+def pagina_registro():
+    return render_template('registro.html')
+
 @app.route('/')
 def index():
+    if 'usuario_id' not in session:
+        return redirect(url_for('pagina_login'))
+
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
 
     cursor.execute('''
-        SELECT fecha_transaccion, tarjeta, ultimos_digitos, monto, moneda, comercio 
-        FROM transacciones 
-        WHERE tarjeta != 'Desconocido' 
-        AND ultimos_digitos != 'XXXX'
-        AND monto > 0
-        AND moneda != 'Desconocido'
-        AND comercio != 'Desconocido'
-        ORDER BY fecha_transaccion DESC
-    ''')
+          SELECT fecha_transaccion, tarjeta, ultimos_digitos, monto, moneda, comercio 
+          FROM transacciones 
+          WHERE tarjeta != 'Desconocido' 
+          AND ultimos_digitos != 'XXXX'
+          AND monto > 0
+          AND moneda != 'Desconocido'
+          AND comercio != 'Desconocido'
+          AND usuario_id = ?
+          ORDER BY fecha_transaccion DESC
+      ''', (session['usuario_id'],))
     transacciones = cursor.fetchall()
     conn.close()
 
     # Convertir las fechas al formato DD/MM/YYYY antes de mostrarlas
     transacciones_formateadas = [
-        (convertir_fecha_dd_mm_yyyy(fila[0]), *fila[1:])
-        for fila in transacciones
-    ]
+          (convertir_fecha_dd_mm_yyyy(fila[0]), *fila[1:])
+          for fila in transacciones
+      ]
 
     fecha_max = datetime.datetime.now().strftime("%Y-%m-%d")
     fecha_min = (datetime.datetime.now() - datetime.timedelta(days=30)).strftime("%Y-%m-%d")
@@ -998,9 +1084,10 @@ def comparar_gastos():
                monto
         FROM transacciones 
         WHERE monto IS NOT NULL
+        AND usuario_id = ?
         AND (strftime('%Y-%m', fecha_transaccion) = ? OR strftime('%Y-%m', fecha_transaccion) = ?)
     """
-    params = [mes1, mes2]
+    params = [session['usuario_id'], mes1, mes2]
 
     if tarjeta and tarjeta.strip():
         query += " AND tarjeta = ?"
@@ -1288,7 +1375,7 @@ def obtener_promedio_mediana_gastos():
                    END
                ) AS total
         FROM transacciones
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
         """
         params = []
 
@@ -1305,6 +1392,7 @@ def obtener_promedio_mediana_gastos():
 
         query += " GROUP BY mes ORDER BY mes DESC"
 
+        params.insert(0, session['usuario_id'])
         cursor.execute(query, tuple(params))
         datos = cursor.fetchall()
         conn.close()
@@ -1357,12 +1445,14 @@ def predecir_gasto_proximo_mes():
                     END
                 ) AS total
         FROM transacciones
-        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
         GROUP BY mes
         ORDER BY mes DESC
         LIMIT 6
         """
-        cursor.execute(query)
+
+        params = [session['usuario_id']]
+        cursor.execute(query, tuple(params))
         datos = cursor.fetchall()
         conn.close()
 
@@ -1419,13 +1509,13 @@ def guardar_presupuesto():
     cursor = conn.cursor()
 
     # Verificar si ya hay un presupuesto para esta categoría en este mes
-    cursor.execute("SELECT monto FROM presupuesto WHERE mes = ? AND categoria = ?", (mes_actual, categoria))
+    cursor.execute("SELECT monto FROM presupuesto WHERE mes = ? AND categoria = ? AND usuario_id = ?", (mes_actual, categoria, session['usuario_id']))
     resultado = cursor.fetchone()
 
     if resultado:
-        cursor.execute("UPDATE presupuesto SET monto = ? WHERE mes = ? AND categoria = ?", (monto, mes_actual, categoria))
+        cursor.execute("UPDATE presupuesto SET monto = ? WHERE mes = ? AND categoria = ? AND usuario_id = ?", (monto, mes_actual, categoria, session['usuario_id']))
     else:
-        cursor.execute("INSERT INTO presupuesto (mes, categoria, monto) VALUES (?, ?, ?)", (mes_actual, categoria, monto))
+        cursor.execute("INSERT INTO presupuesto (mes, categoria, monto, usuario_id) VALUES (?, ?, ?, ?)", (mes_actual, categoria, monto, session['usuario_id']))
 
     conn.commit()
     conn.close()
@@ -1439,7 +1529,7 @@ def obtener_presupuesto():
 
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT categoria, monto FROM presupuesto WHERE mes = ?", (mes_actual,))
+    cursor.execute("SELECT categoria, monto FROM presupuesto WHERE mes = ? AND usuario_id = ?", (mes_actual, session['usuario_id']))
     resultados = cursor.fetchall()
     conn.close()
 
@@ -1458,17 +1548,18 @@ def obtener_historial_presupuestos():
         query = """
             SELECT mes, categoria, monto 
             FROM presupuesto
-            WHERE mes = ?
+            WHERE mes = ? AND usuario_id = ?
             ORDER BY mes DESC
         """
-        cursor.execute(query, (mes_filter,))
+        cursor.execute(query, (mes_filter, session['usuario_id']))
     else:
         query = """
             SELECT mes, categoria, monto 
             FROM presupuesto
+            WHERE usuario_id = ?
             ORDER BY mes DESC
         """
-        cursor.execute(query)
+        cursor.execute(query, (session['usuario_id'],))
 
     resultados = cursor.fetchall()
     conn.close()
@@ -1499,8 +1590,8 @@ def recuperar_presupuesto():
     cursor = conn.cursor()
 
     # Obtener el presupuesto del mes anterior
-    query = "SELECT categoria, monto FROM presupuesto WHERE mes = ?"
-    cursor.execute(query, (mes_anterior,))
+    query = "SELECT categoria, monto FROM presupuesto WHERE mes = ? AND usuario_id = ?"
+    cursor.execute(query, (mes_anterior, session['usuario_id']))
     presupuestos_anteriores = cursor.fetchall()
 
     if not presupuestos_anteriores:
@@ -1508,20 +1599,20 @@ def recuperar_presupuesto():
         return jsonify({"mensaje": f"⚠️ No se encontraron presupuestos registrados para {mes_anterior}."}), 404
 
     # Obtener las categorías ya existentes en el mes actual
-    query = "SELECT categoria FROM presupuesto WHERE mes = ?"
-    cursor.execute(query, (mes_actual,))
+    query = "SELECT categoria FROM presupuesto WHERE mes = ? AND usuario_id = ?"
+    cursor.execute(query, (mes_actual, session['usuario_id']))
     categorias_existentes = {row[0] for row in cursor.fetchall()}
 
     # Insertar o actualizar el presupuesto en el mes actual
     for categoria, monto in presupuestos_anteriores:
         if categoria in categorias_existentes:
             # Actualizar el monto si la categoría ya existe
-            query = "UPDATE presupuesto SET monto = ? WHERE mes = ? AND categoria = ?"
-            cursor.execute(query, (monto, mes_actual, categoria))
+            query = "UPDATE presupuesto SET monto = ? WHERE mes = ? AND categoria = ? AND usuario_id = ?"
+            cursor.execute(query, (monto, mes_actual, categoria, session['usuario_id']))
         else:
             # Insertar una nueva categoría si no existe en el mes actual
-            query = "INSERT INTO presupuesto (mes, categoria, monto) VALUES (?, ?, ?)"
-            cursor.execute(query, (mes_actual, categoria, monto))
+            query = "INSERT INTO presupuesto (mes, categoria, monto, usuario_id) VALUES (?, ?, ?, ?)"
+            cursor.execute(query, (mes_actual, categoria, monto, session['usuario_id']))
 
     conn.commit()
     conn.close()
@@ -1540,9 +1631,9 @@ def obtener_gasto_actual():
         SELECT categoria, moneda, monto
         FROM transacciones
         WHERE strftime('%Y-%m', fecha_transaccion) = ?
-        AND monto > 0 AND (oculta IS NULL OR oculta = 0)
+        AND monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
     """
-    cursor.execute(query, (mes_actual,))
+    cursor.execute(query, (mes_actual, session['usuario_id']))
     transacciones = cursor.fetchall()
     conn.close()
 
@@ -1585,11 +1676,11 @@ def obtener_gasto_promedio_categoria():
                moneda, 
                monto
         FROM transacciones 
-        WHERE categoria = ? AND monto > 0 AND (oculta IS NULL OR oculta = 0)
+        WHERE categoria = ? AND monto > 0 AND (oculta IS NULL OR oculta = 0) AND usuario_id = ?
         ORDER BY mes DESC
         LIMIT 6
     """
-    cursor.execute(query, (categoria,))
+    cursor.execute(query, (categoria, session['usuario_id']))
     datos = cursor.fetchall()
     conn.close()
 
@@ -1637,7 +1728,7 @@ def eliminar_presupuesto_categoria():
     cursor = conn.cursor()
 
     # Verificar si la categoría existe en el presupuesto del mes actual
-    cursor.execute("SELECT COUNT(*) FROM presupuesto WHERE mes = ? AND categoria = ?", (mes_actual, categoria))
+    cursor.execute("SELECT COUNT(*) FROM presupuesto WHERE mes = ? AND categoria = ? AND usuario_id = ?", (mes_actual, categoria, session['usuario_id']))
     existe = cursor.fetchone()[0]
 
     if existe == 0:
@@ -1645,7 +1736,7 @@ def eliminar_presupuesto_categoria():
         return jsonify({"mensaje": f"⚠️ No hay presupuesto registrado para la categoría '{categoria}'."}), 400
 
     # Eliminar el presupuesto de la categoría
-    cursor.execute("DELETE FROM presupuesto WHERE mes = ? AND categoria = ?", (mes_actual, categoria))
+    cursor.execute("DELETE FROM presupuesto WHERE mes = ? AND categoria = ? AND usuario_id = ?", (mes_actual, categoria, session['usuario_id']))
     conn.commit()
     conn.close()
 
@@ -1677,9 +1768,10 @@ def mostrar_tarjetas():
         WHERE tarjeta != 'Desconocido' 
         AND ultimos_digitos != 'XXXX'
         AND monto > 0
+        AND usuario_id = ?
         GROUP BY tarjeta
         ORDER BY total_gastado DESC
-    """)
+    """, (session['usuario_id'],))
     
     tarjetas = [
         {"tarjeta": row[0], "ultimos_digitos": row[1], "total_gastado": round(row[2], 2), "cantidad_transacciones": row[3]}
@@ -1690,10 +1782,10 @@ def mostrar_tarjetas():
         cursor.execute("""
             SELECT fecha_transaccion, comercio
             FROM transacciones
-            WHERE tarjeta = ?
+            WHERE tarjeta = ? AND usuario_id = ?
             ORDER BY fecha_transaccion DESC
             LIMIT 1
-        """, (tarjeta["tarjeta"],))
+        """, (tarjeta["tarjeta"], session['usuario_id']))
         ultima = cursor.fetchone()
         if ultima:
             tarjeta["ultima_transaccion"] = {
@@ -1721,9 +1813,8 @@ def mostrar_tarjetas():
                 END
             )
             FROM transacciones
-            WHERE tarjeta = ?
-            AND strftime('%Y-%m', fecha_transaccion) = ?
-        """, (tarjeta["tarjeta"], mes_actual))
+            WHERE tarjeta = ? AND strftime('%Y-%m', fecha_transaccion) = ? AND usuario_id = ?
+        """, (tarjeta["tarjeta"], mes_actual, session['usuario_id']))
         gasto_actual = cursor.fetchone()[0] or 0.0
     
         cursor.execute("""
@@ -1735,9 +1826,8 @@ def mostrar_tarjetas():
                 END
             )
             FROM transacciones
-            WHERE tarjeta = ?
-            AND strftime('%Y-%m', fecha_transaccion) = ?
-        """, (tarjeta["tarjeta"], mes_anterior))
+            WHERE tarjeta = ? AND strftime('%Y-%m', fecha_transaccion) = ? AND usuario_id = ?
+        """, (tarjeta["tarjeta"], mes_anterior, session['usuario_id']))
         gasto_anterior = cursor.fetchone()[0] or 0.0
     
         tarjeta["gasto_actual"] = round(gasto_actual, 2)
@@ -1768,10 +1858,10 @@ def ver_transacciones_tarjeta():
                        ELSE CAST(REPLACE(REPLACE(REPLACE(REPLACE(monto, 'RD', ''), '$', ''), ',', ''), ' ', '') AS REAL)
                    END AS monto_convertido
             FROM transacciones
-            WHERE tarjeta = 'Efectivo'
+            WHERE tarjeta = 'Efectivo' AND usuario_id = ?
             ORDER BY fecha_transaccion DESC
         """
-        cursor.execute(query)
+        cursor.execute(query, (session['usuario_id'],))
     else:
         query = """
             SELECT fecha_transaccion, comercio, monto, moneda,
@@ -1781,10 +1871,10 @@ def ver_transacciones_tarjeta():
                        ELSE CAST(REPLACE(REPLACE(REPLACE(REPLACE(monto, 'RD', ''), '$', ''), ',', ''), ' ', '') AS REAL)
                    END AS monto_convertido
             FROM transacciones
-            WHERE tarjeta = ? AND ultimos_digitos = ?
+            WHERE tarjeta = ? AND ultimos_digitos = ? AND usuario_id = ?
             ORDER BY fecha_transaccion DESC
         """
-        cursor.execute(query, (tarjeta, ultimos_digitos))
+        cursor.execute(query, (tarjeta, ultimos_digitos, session['usuario_id']))
     transacciones = cursor.fetchall()
     conn.close()
 
@@ -1847,12 +1937,13 @@ def agregar_transaccion_manual():
 
     # Insertar la nueva transacción
     try:
+        usuario_id = session.get('usuario_id')  # ✅ Obtener el usuario desde la sesión
         conn = sqlite3.connect("transacciones.db")
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO transacciones (fecha_transaccion, tarjeta, ultimos_digitos, monto, moneda, comercio, categoria)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (fecha, tarjeta, ultimos_digitos, monto, moneda, comercio, categoria))
+            INSERT INTO transacciones (fecha_transaccion, tarjeta, ultimos_digitos, monto, moneda, comercio, categoria, usuario_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (fecha, tarjeta, ultimos_digitos, monto, moneda, comercio, categoria, usuario_id))
         conn.commit()
         conn.close()
         return jsonify({"mensaje": "✅ Transacción agregada correctamente."})
@@ -1897,9 +1988,9 @@ def obtener_transacciones_ocultas():
     cursor.execute("""
         SELECT fecha_transaccion, tarjeta, ultimos_digitos, monto, moneda, comercio, categoria
         FROM transacciones
-        WHERE oculta = 1
+        WHERE oculta = 1 AND usuario_id = ?
         ORDER BY fecha_transaccion DESC
-    """)
+    """, (session['usuario_id'],))
 
     transacciones = cursor.fetchall()
     conn.close()
@@ -1992,7 +2083,9 @@ def guardar_configuracion_correo():
     # Ejecutar el script correspondiente si la configuración es válida
     if proveedor == "gmail" and banco == "popular":
         try:
-            subprocess.Popen(['python', 'leer_gmail.py'])
+            env = os.environ.copy()
+            env["USUARIO_ID"] = str(session.get("usuario_id", 1))
+            subprocess.Popen(['python', 'leer_gmail.py'], env=env)
             print("🚀 Script leer_gmail.py ejecutado exitosamente.")
         except Exception as e:
             print(f"❌ Error al ejecutar leer_gmail.py: {e}")
@@ -2039,6 +2132,108 @@ def ejecutar_lector_automatico():
             return jsonify({"mensaje": "⚠️ Configuración aún no soportada."}), 400
     else:
         return jsonify({"mensaje": "⚠️ No hay configuración guardada."}), 400
+
+@app.route('/registro', methods=['POST'])
+def registrar_usuario():
+    data = request.json
+    nombre = data.get("nombre", "").strip()
+    correo = data.get("correo", "").strip().lower()
+    contrasena = data.get("contrasena", "").strip()
+
+    if not nombre or not correo or not contrasena:
+        return jsonify({"mensaje": "❌ Todos los campos son obligatorios."}), 400
+
+    conn = sqlite3.connect('transacciones.db')
+    cursor = conn.cursor()
+    try:
+        cursor.execute("INSERT INTO usuarios (nombre, correo, contrasena) VALUES (?, ?, ?)",
+                       (nombre, correo, contrasena))
+        conn.commit()
+        return jsonify({"mensaje": "✅ Usuario registrado correctamente."})
+    except sqlite3.IntegrityError:
+        return jsonify({"mensaje": "❌ Ya existe un usuario con ese correo."}), 400
+    finally:
+        conn.close()
+
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    correo = data.get("correo", "").strip().lower()
+    contrasena = data.get("contrasena", "").strip()
+
+    if not correo or not contrasena:
+        return jsonify({"mensaje": "❌ Correo y contraseña obligatorios."}), 400
+
+    conn = sqlite3.connect('transacciones.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, nombre FROM usuarios WHERE correo = ? AND contrasena = ?", (correo, contrasena))
+    usuario = cursor.fetchone()
+    conn.close()
+
+    if usuario:
+        session['usuario_id'] = usuario[0]
+        session['nombre'] = usuario[1]
+        return jsonify({"mensaje": f"✅ Bienvenido {usuario[1]}."})
+    else:
+        return jsonify({"mensaje": "❌ Credenciales inválidas."}), 401
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    return jsonify({"mensaje": "✅ Sesión cerrada correctamente."})
+
+@app.route('/usuario_actual', methods=['GET'])
+def obtener_usuario_actual():
+    if 'usuario_id' not in session:
+        return jsonify({"mensaje": "❌ Usuario no autenticado"}), 401
+
+    conn = sqlite3.connect('transacciones.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT nombre, correo, contrasena FROM usuarios WHERE id = ?", (session['usuario_id'],))
+    usuario = cursor.fetchone()
+    conn.close()
+
+    if usuario:
+        return jsonify({
+            "id": session['usuario_id'],
+            "nombre": usuario[0],
+            "correo": usuario[1],
+            "contrasena": usuario[2]
+        })
+    else:
+        return jsonify({"mensaje": "❌ Usuario no encontrado"}), 404
+    
+@app.route('/actualizar_perfil', methods=['POST'])
+def actualizar_perfil():
+    if 'usuario_id' not in session:
+        return jsonify({"mensaje": "❌ Debes iniciar sesión primero."}), 401
+
+    data = request.get_json()
+    nombre = data.get("nombre", "").strip()
+    correo = data.get("correo", "").strip().lower()
+    contrasena = data.get("contrasena", "").strip()
+
+    if not nombre or not correo or not contrasena:
+        return jsonify({"mensaje": "⚠️ Todos los campos son obligatorios."}), 400
+
+    nombre_completo = f"{nombre}"
+
+    conn = sqlite3.connect("transacciones.db")
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE usuarios 
+            SET nombre = ?, correo = ?, contrasena = ?
+            WHERE id = ?
+        """, (nombre_completo, correo, contrasena, session['usuario_id']))
+        conn.commit()
+        session['nombre'] = nombre_completo
+        return jsonify({"mensaje": "✅ Perfil actualizado correctamente."})
+    except sqlite3.IntegrityError:
+        return jsonify({"mensaje": "❌ El correo ya está en uso por otro usuario."}), 400
+    finally:
+        conn.close()
 
 if __name__ == '__main__':
     ip_address = socket.gethostbyname(socket.gethostname())

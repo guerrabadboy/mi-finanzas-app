@@ -83,6 +83,7 @@
     </main>
 
     <!-- Menú de navegación inferior -->
+{% if session.usuario_id %}
 <!-- Footer estilo iOS -->
 <div class="ios-footer">
     <a href="{{ url_for('mostrar_tarjetas') }}" class="{% if request.path == url_for('mostrar_tarjetas') %}active{% endif %}">
@@ -111,6 +112,7 @@
         <span>+Categorías</span>  
     </a> -->
 </div>
+{% endif %}
 
 <!-- Asegurar que FontAwesome está cargado para los iconos -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/js/all.min.js"></script>
