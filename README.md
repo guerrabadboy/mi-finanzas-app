@@ -54,4 +54,4 @@
 
 ---
 
-_Desarrollado por Jose Danilo Guerra 💙_
+_Desarrollado por Jose Danilo Guerra_
