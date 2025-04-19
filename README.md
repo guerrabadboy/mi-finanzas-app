@@ -9,6 +9,7 @@
 - Edición de nombre y correo desde la sección "Mi Cuenta".
 - Se almacena correctamente el `usuario_id` en:
   - Transacciones
+  - Categorías
   - Presupuesto
   - Estadísticas
   - Configuración de correo
