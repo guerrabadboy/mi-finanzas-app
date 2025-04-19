@@ -12,25 +12,6 @@ import os
 import requests
 from flask import redirect, session, request, url_for
 
-# ============================================
-# ✅ PUNTO DE CONTROL ESTABLE - 2025-04-19
-# Funcionalidad: Gestión de categorías por usuario
-# --------------------------------------------
-# - Se agregó el campo 'usuario_id' a la tabla 'categorias'
-# - Se actualizaron TODAS las rutas para que filtren por session['usuario_id']
-# - Se asegura que cada usuario maneje sus propias categorías sin interferencias
-# - Se aplicó la misma lógica usada previamente en crear_tabla_presupuesto()
-# - Validado en:
-#   - obtener_categorias
-#   - obtener_nombres_categorias
-#   - agregar_categoria
-#   - actualizar_categoria
-#   - eliminar_categoria
-#   - eliminar_palabra_clave
-#   - actualizar_categorias_transacciones()
-# ============================================
-
-
 
 def normalizar_texto(texto):
     """Elimina acentos y caracteres especiales de una cadena de texto."""
@@ -445,7 +426,7 @@ def obtener_todos_los_comercios():
     """Devuelve una lista de todos los comercios únicos sin filtrar por fecha"""
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT comercio FROM transacciones WHERE comercio != 'Desconocido' ORDER BY comercio ASC")
+    cursor.execute("SELECT DISTINCT comercio FROM transacciones WHERE comercio != 'Desconocido' AND usuario_id = ? ORDER BY comercio ASC", (session['usuario_id'],))
     comercios = [row[0] for row in cursor.fetchall()]
     conn.close()
     return jsonify(comercios)
@@ -1107,7 +1088,7 @@ def categorias():
     """Carga la página de categorías y envía la lista de categorías a la plantilla"""
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT id, nombre_categoria, emoticono, palabras_clave FROM categorias ORDER BY nombre_categoria ASC")
+    cursor.execute("SELECT id, nombre_categoria, emoticono, palabras_clave FROM categorias WHERE usuario_id = ? ORDER BY nombre_categoria ASC", (session['usuario_id'],))
     categorias = cursor.fetchall()
     conn.close()
     
@@ -2082,26 +2063,36 @@ def asignar_categorias():
 def actualizar_categoria_transaccion():
     data = request.get_json()
     transaccion_id = data.get("id")
-    print("📥 Datos recibidos:", data)
     categoria = data.get("categoria")
-    aplicar_futuro = data.get("aplicar_futuro", False)  # Nuevo parámetro
+    nuevo_comercio = data.get("nuevo_comercio", "").strip()
+    aplicar_futuro = data.get("aplicar_futuro", False)
 
-    if transaccion_id is None or categoria is None:
+    if transaccion_id is None:
         return jsonify({"error": "❌ Faltan datos"}), 400
 
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
 
+     # Actualizar nombre del comercio si fue modificado
+    if nuevo_comercio:
+        cursor.execute("UPDATE transacciones SET comercio = ? WHERE id = ? AND usuario_id = ?", 
+                       (nuevo_comercio, transaccion_id, session['usuario_id']))
+        
+    # Actualizar la categoría si fue proporcionada
+    if categoria:
+        cursor.execute("UPDATE transacciones SET categoria = ? WHERE id = ? AND usuario_id = ?", 
+                       (categoria, transaccion_id, session['usuario_id']))
+
     # Obtener el comercio de la transacción actual
-    cursor.execute("SELECT comercio FROM transacciones WHERE id = ?", (transaccion_id,))
-    resultado = cursor.fetchone()
-    if not resultado:
-        conn.close()
-        return jsonify({"error": "❌ No se encontró la transacción"}), 404
-    comercio = resultado[0]
+    #cursor.execute("SELECT comercio FROM transacciones WHERE id = ?", (transaccion_id,))
+    #resultado = cursor.fetchone()
+    #if not resultado:
+    #    conn.close()
+    #    return jsonify({"error": "❌ No se encontró la transacción"}), 404
+    #comercio = resultado[0]
 
     # Actualizar solo esta transacción
-    cursor.execute("UPDATE transacciones SET categoria = ? WHERE id = ?", (categoria, transaccion_id))
+    #cursor.execute("UPDATE transacciones SET categoria = ? WHERE id = ?", (categoria, transaccion_id))
 
     if aplicar_futuro:
         # Buscar si ya existe esa categoría para añadir la palabra clave
@@ -2110,15 +2101,15 @@ def actualizar_categoria_transaccion():
         if resultado:
             categoria_id, palabras = resultado
             palabras_lista = [p.strip().lower() for p in palabras.split(",") if p.strip()]
-            if comercio.lower() not in palabras_lista:
-                palabras_lista.append(comercio.lower())
+            if nuevo_comercio.lower() not in palabras_lista:
+                palabras_lista.append(nuevo_comercio.lower())
                 nuevas_palabras = ",".join(palabras_lista)
                 cursor.execute("UPDATE categorias SET palabras_clave = ? WHERE id = ?", (nuevas_palabras, categoria_id))
 
     conn.commit()
     conn.close()
 
-    return jsonify({"mensaje": "✅ Categoría actualizada correctamente."})
+    return jsonify({"mensaje": "✅ Transacción actualizada correctamente."})
 
 @app.route('/guardar_configuracion_correo', methods=['POST'])
 def guardar_configuracion_correo():
