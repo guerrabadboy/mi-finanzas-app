@@ -12,6 +12,24 @@ import os
 import requests
 from flask import redirect, session, request, url_for
 
+# ============================================
+# ✅ PUNTO DE CONTROL ESTABLE - 2025-04-19
+# Funcionalidad: Gestión de categorías por usuario
+# --------------------------------------------
+# - Se agregó el campo 'usuario_id' a la tabla 'categorias'
+# - Se actualizaron TODAS las rutas para que filtren por session['usuario_id']
+# - Se asegura que cada usuario maneje sus propias categorías sin interferencias
+# - Se aplicó la misma lógica usada previamente en crear_tabla_presupuesto()
+# - Validado en:
+#   - obtener_categorias
+#   - obtener_nombres_categorias
+#   - agregar_categoria
+#   - actualizar_categoria
+#   - eliminar_categoria
+#   - eliminar_palabra_clave
+#   - actualizar_categorias_transacciones()
+# ============================================
+
 
 
 def normalizar_texto(texto):
@@ -59,6 +77,45 @@ def crear_tabla_presupuesto():
         #print("✅ Tabla 'presupuesto' actualizada con 'usuario_id' correctamente.")
     else:
         print("✅ Tabla 'presupuesto' ya incluye la columna 'usuario_id'.")
+ 
+    conn.commit()
+    conn.close()
+
+def crear_tabla_categorias():
+    conn = sqlite3.connect('transacciones.db')
+    cursor = conn.cursor()
+    
+    # Verificar si ya existe la columna usuario_id
+    cursor.execute("PRAGMA table_info(categorias)")
+    columnas = [col[1] for col in cursor.fetchall()]
+    
+    if 'usuario_id' not in columnas:
+        print("🔄 Reemplazando tabla 'categorias' para agregar 'usuario_id'...")
+ 
+        # Renombrar tabla antigua
+        cursor.execute("ALTER TABLE categorias RENAME TO categorias_backup")
+ 
+        # Crear la nueva tabla con usuario_id
+        cursor.execute(''' 
+            CREATE TABLE IF NOT EXISTS categorias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre_categoria TEXT NOT NULL,
+                emoticono TEXT,
+                palabras_clave TEXT,
+                usuario_id INTEGER DEFAULT 1
+            )
+        ''')
+ 
+        # Copiar datos de respaldo asumiendo usuario_id = 1 por defecto
+        cursor.execute('''
+            INSERT INTO categorias (nombre_categoria, emoticono, palabras_clave, usuario_id)
+            SELECT nombre_categoria, emoticono, palabras_clave, 1 FROM categorias_backup
+        ''')
+ 
+        # Eliminar la tabla de respaldo
+        cursor.execute("DROP TABLE categorias_backup")
+    else:
+        print("✅ Tabla 'categorias' ya incluye la columna 'usuario_id'.")
  
     conn.commit()
     conn.close()
@@ -125,6 +182,7 @@ crear_tabla_presupuesto()
 verificar_columna_oculta()
 crear_tabla_configuracion_correo()
 crear_tabla_usuarios()
+crear_tabla_categorias()
 
 CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)  # Habilita CORS para permitir peticiones desde la PWA
 
@@ -1129,7 +1187,7 @@ def obtener_nombres_categorias():
     """Devuelve los nombres de las categorías, incluyendo 'Sin Categoría'."""
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT nombre_categoria FROM categorias ORDER BY nombre_categoria ASC")
+    cursor.execute("SELECT nombre_categoria FROM categorias WHERE usuario_id = ? ORDER BY nombre_categoria ASC", (session['usuario_id'],))
     categorias = [row[0] for row in cursor.fetchall()]
     conn.close()
     
@@ -1143,7 +1201,7 @@ def obtener_categorias():
     """Devuelve una lista de categorías existentes con sus palabras clave e ID."""
     conn = sqlite3.connect('transacciones.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT id, nombre_categoria, emoticono, palabras_clave FROM categorias ORDER BY nombre_categoria ASC")
+    cursor.execute("SELECT id, nombre_categoria, emoticono, palabras_clave FROM categorias WHERE usuario_id = ? ORDER BY nombre_categoria ASC", (session['usuario_id'],))
     categorias = [{"id": row[0], "nombre": row[1], "emoticono": row[2] if row[2] else "", "palabras_clave": row[3] if row[3] else ""} for row in cursor.fetchall()]
     conn.close()
     return jsonify(categorias)
@@ -1169,8 +1227,8 @@ def agregar_categoria():
         return jsonify({"mensaje": "❌ Esa categoría ya existe."}), 400
 
     try:
-        cursor.execute("INSERT INTO categorias (nombre_categoria, emoticono, palabras_clave) VALUES (?, ?, ?)", 
-                       (nombre, emoticono, palabras))
+        cursor.execute("INSERT INTO categorias (nombre_categoria, emoticono, palabras_clave, usuario_id) VALUES (?, ?, ?, ?)", 
+                       (nombre, emoticono, palabras, session['usuario_id']))
         conn.commit()
         mensaje = f"✅ Categoría '{nombre}' agregada correctamente."
     except sqlite3.IntegrityError as e:
@@ -1196,9 +1254,9 @@ def actualizar_categoria():
     cursor = conn.cursor()
 
     if tipo == "nombre":
-        cursor.execute("UPDATE categorias SET nombre_categoria = ? WHERE id = ?", (valor, categoria_id))
+        cursor.execute("UPDATE categorias SET nombre_categoria = ? WHERE id = ? AND usuario_id = ?", (valor, categoria_id, session['usuario_id']))
     elif tipo == "palabras":
-        cursor.execute("UPDATE categorias SET palabras_clave = ? WHERE id = ?", (valor, categoria_id))
+        cursor.execute("UPDATE categorias SET palabras_clave = ? WHERE id = ? AND usuario_id = ?", (valor, categoria_id, session['usuario_id']))
     
     conn.commit()
     actualizar_categorias_transacciones()
@@ -1219,7 +1277,7 @@ def eliminar_categoria():
     cursor = conn.cursor()
 
     # Obtener el nombre de la categoría antes de eliminarla
-    cursor.execute("SELECT nombre_categoria FROM categorias WHERE id = ?", (categoria_id,))
+    cursor.execute("SELECT nombre_categoria FROM categorias WHERE id = ? AND usuario_id = ?", (categoria_id, session['usuario_id']))
     categoria = cursor.fetchone()
 
     if categoria:
@@ -1230,7 +1288,7 @@ def eliminar_categoria():
         print(f"🔄 Se han actualizado las transacciones que tenían la categoría '{nombre_categoria}'.")
 
     # Eliminar la categoría de la tabla 'categorias'
-    cursor.execute("DELETE FROM categorias WHERE id = ?", (categoria_id,))
+    cursor.execute("DELETE FROM categorias WHERE id = ? AND usuario_id = ?", (categoria_id, session['usuario_id']))
     conn.commit()
     conn.close()
 
@@ -1270,7 +1328,7 @@ def actualizar_categorias_transacciones():
         return
 
     # Obtener todas las categorías y palabras clave
-    cursor.execute("SELECT nombre_categoria, palabras_clave FROM categorias")
+    cursor.execute("SELECT nombre_categoria, palabras_clave FROM categorias WHERE usuario_id = ?", (session['usuario_id'],))
     categorias = cursor.fetchall()
 
     for transaccion_id, comercio in transacciones:
@@ -1317,7 +1375,7 @@ def eliminar_palabra_clave():
     cursor = conn.cursor()
 
     # Obtener el nombre y las palabras clave actuales de la categoría
-    cursor.execute("SELECT nombre_categoria, palabras_clave FROM categorias WHERE id = ?", (categoria_id,))
+    cursor.execute("SELECT nombre_categoria, palabras_clave FROM categorias WHERE id = ? AND usuario_id = ?", (categoria_id, session['usuario_id']))
     resultado = cursor.fetchone()
 
     if not resultado:
@@ -1331,7 +1389,7 @@ def eliminar_palabra_clave():
     palabras_clave_filtradas = [p for p in palabras_clave_lista if p.strip().lower() != palabra_a_eliminar]
 
     # Actualizar la categoría con las nuevas palabras clave
-    cursor.execute("UPDATE categorias SET palabras_clave = ? WHERE id = ?", (",".join(palabras_clave_filtradas), categoria_id))
+    cursor.execute("UPDATE categorias SET palabras_clave = ? WHERE id = ? AND usuario_id = ?", (",".join(palabras_clave_filtradas), categoria_id, session['usuario_id']))
 
     # Revisar todas las transacciones que usan esta categoría
     cursor.execute("SELECT id, comercio FROM transacciones WHERE categoria = ?", (nombre_categoria,))
