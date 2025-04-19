@@ -293,7 +293,7 @@ function actualizarTablaTransacciones() {
                                         : `<strong class="text-danger">📂 Sin Categoria – <a href="javascript:void(0)" onclick="event.preventDefault(); abrirModalCambioCategoria(${transaccion.id}, '')">Asignar</a></strong>`}
                                 </p>
                                 <div class="d-flex justify-content-end gap-2 mt-2">
-                                  <button class="btn btn-sm btn-outline-primary" title="Cambiar categoría" onclick="abrirModalCambioCategoria(${transaccion.id}, '${transaccion.categoria || ''}')">
+                                  <button class="btn btn-sm btn-outline-primary" title="Cambiar categoría" onclick="abrirModalCambioCategoria(${transaccion.id}, '${transaccion.categoria || ''}', '${transaccion.comercio.replace(/'/g, "\\'")}')">
                                     <i class="bi bi-pencil-square"></i>
                                   </button>
                                   <button class="btn btn-sm ${esOculta ? 'btn-outline-success' : 'btn-outline-danger'}" title="${textoBoton}" onclick="event.stopPropagation(); toggleOcultarTransaccion(${transaccion.id})">
@@ -434,10 +434,10 @@ document.getElementById("buscar_comercio").addEventListener("input", () => {
         .catch(error => console.error("❌ Error al asignar categorías:", error));
         
         // Ejecutar automáticamente el lector de correos si ya hay configuración guardada
-        fetch('/ejecutar_lector_automatico')
-          .then(response => response.json())
-          .then(data => console.log("📥 Lector automático:", data.mensaje))
-          .catch(error => console.error("❌ Error ejecutando lector automático:", error));
+        //fetch('/ejecutar_lector_automatico')
+          //.then(response => response.json())
+          //.then(data => console.log("📥 Lector automático:", data.mensaje))
+          //.catch(error => console.error("❌ Error ejecutando lector automático:", error));
             });
 
 async function actualizarListaComercios() {
@@ -708,10 +708,15 @@ async function actualizarListaComercios() {
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title" id="modalCambioCategoriaLabel">✏️ Cambiar Categoría</h5>
+            <h5 class="modal-title" id="modalCambioCategoriaLabel">✏️ Editar Transacción</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
           </div>
           <div class="modal-body">
+            <div class="mb-3">
+                <label for="nuevoComercio" class="form-label">Cambiar nombre a:</label>
+                <input type="text" class="form-control" id="nuevoComercio">
+                <small class="text-muted">Nombre original: <span id="nombreComercioOriginal" class="fw-bold"></span></small>
+              </div>
             <label for="selectNuevaCategoria" class="form-label">Selecciona una nueva categoría:</label>
             <select id="selectNuevaCategoria" class="form-select">
               <!-- Las opciones se cargarán dinámicamente -->
@@ -734,7 +739,7 @@ async function actualizarListaComercios() {
     <script>
       let transaccionSeleccionadaId = null;
 
-      function abrirModalCambioCategoria(idTransaccion, categoriaActual) {
+      function abrirModalCambioCategoria(idTransaccion, categoriaActual, comercioActual) {
         transaccionSeleccionadaId = idTransaccion;
 
         fetch('/obtener_nombres_categorias')
@@ -743,6 +748,9 @@ async function actualizarListaComercios() {
             const select = document.getElementById("selectNuevaCategoria");
             select.innerHTML = '';
             const opcionesUnicas = new Set();
+
+            document.getElementById("nuevoComercio").value = comercioActual;
+            document.getElementById("nombreComercioOriginal").textContent = comercioActual;
 
             categorias.forEach(cat => {
             if (!opcionesUnicas.has(cat)) {
@@ -763,6 +771,7 @@ async function actualizarListaComercios() {
     function guardarCambioCategoria() {
     const nuevaCategoria = document.getElementById("selectNuevaCategoria").value;
     const aplicarAFuturo = document.getElementById("checkboxAplicarFuturo").checked;
+    
     if (transaccionSeleccionadaId === null) return;
     
     console.log("📝 Datos enviados:", {
@@ -770,14 +779,15 @@ async function actualizarListaComercios() {
         categoria: nuevaCategoria,
         aplicar_futuro: aplicarAFuturo
     });
-    
-    fetch('/actualizar_categoria_transaccion', {
+    const nuevoComercio = document.getElementById("nuevoComercio").value.trim();
+        fetch('/actualizar_categoria_transaccion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
             id: transaccionSeleccionadaId, 
             categoria: nuevaCategoria,
-            aplicar_futuro: aplicarAFuturo
+            aplicar_futuro: aplicarAFuturo,
+            nuevo_comercio: nuevoComercio
         })
     })
     .then(res => res.json())
@@ -979,6 +989,23 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 </script>
+
+<script>
+    function ejecutarLecturaGmail() {
+      fetch('/ejecutar_lector_automatico')
+        .then(response => response.json())
+        .then(data => {
+          console.log("📥 Lector automático:", data.mensaje);
+          alert(data.mensaje || "✅ Lectura completada");
+          actualizarTodo(); // Refrescar si hay transacciones nuevas
+        })
+        .catch(error => {
+          console.error("❌ Error ejecutando lector automático:", error);
+          alert("❌ Error al leer correos.");
+        });
+    }
+  </script>
+
   <script>
     function toggleAccionesFlotantes() {
         const acciones = document.getElementById("acciones-flotantes");
@@ -1020,6 +1047,11 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   </script>
     {% include 'modal_categoria.html' %}
+
+    <button id="btn-leer-gmail" class="btn btn-secondary btn-lg rounded-circle shadow position-fixed" style="bottom: 90px; left: 20px; width: 48px; height: 48px; z-index: 1050;" onclick="ejecutarLecturaGmail()" title="Leer correos">
+        <i class="bi bi-envelope-arrow-down-fill"></i>
+    </button>
+      
 </body>
 {% endblock %}
 </html> 
